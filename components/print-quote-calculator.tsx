@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Clock3, MessageCircle, Printer, Send, Weight } from "lucide-react";
+import { Clock3, MessageCircle, Send, Weight } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 
 const filaments = [
   { id: 1, name: "Standard PLA", pricePerKg: 100000 },
@@ -117,9 +118,7 @@ export function PrintQuoteCalculator() {
             aria-hidden="true"
             className="absolute -right-16 -top-16 -z-10 size-64 rounded-full bg-indigo-500/20 blur-3xl"
           />
-          <div className="flex size-12 items-center justify-center rounded-2xl border border-white/10 bg-white/10 text-indigo-200">
-            <Printer aria-hidden="true" className="size-6" />
-          </div>
+          <BrandLogo className="size-12 rounded-2xl ring-1 ring-white/15" />
           <p className="mt-6 text-xs font-semibold uppercase tracking-[0.2em] text-indigo-200">
             Made to your idea
           </p>

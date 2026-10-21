@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { BrandLogo } from "@/components/brand-logo";
 import { supabase } from "@/lib/supabase/client";
 import { playOrderNotificationChime } from "@/lib/order-notifications";
 import {
@@ -1114,9 +1115,7 @@ export function POSWorkspace() {
         ) : null}
         <header className="mb-7 flex flex-wrap items-center justify-between gap-4 print:hidden">
           <Link href="/" className="group inline-flex items-center gap-3" aria-label="Yein Studio home">
-            <span className="grid size-10 place-items-center rounded-xl bg-slate-900 text-white shadow-sm transition group-hover:bg-slate-800">
-              <Printer size={19} />
-            </span>
+            <BrandLogo className="size-10 rounded-xl shadow-sm" />
             <span>
               <span className="block text-sm font-bold tracking-tight text-slate-900">YEIN STUDIO</span>
               <span className="block text-xs text-slate-500">Production workspace</span>
@@ -1461,6 +1460,7 @@ export function POSWorkspace() {
         <section className="hidden print:block">
           <div className="mx-auto max-w-2xl p-8 text-black">
             <header className="border-b-2 border-black pb-4 text-center">
+              <BrandLogo variant="light" className="mx-auto mb-2 size-14 rounded-xl" />
               <h1 className="text-2xl font-bold">YEIN STORE</h1>
               <p className="mt-2 text-lg font-semibold">{documentType}</p>
             </header>

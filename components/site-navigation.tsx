@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ShoppingCart } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useCart } from "@/components/providers/cart-provider";
 import { supabase } from "@/lib/supabase/client";
@@ -42,7 +43,8 @@ export function SiteNavigation() {
   return (
     <nav className="border-b border-slate-200 bg-white/80 backdrop-blur-sm">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <Link href="/" className="text-lg font-bold text-slate-900">
+        <Link href="/" className="inline-flex items-center gap-2 text-lg font-bold text-slate-900">
+          <BrandLogo className="size-9 rounded-xl shadow-sm" />
           Yein Store
         </Link>
 
