@@ -1,0 +1,265 @@
+import "server-only";
+
+import { createHash, timingSafeEqual } from "node:crypto";
+import { getServiceRoleClient } from "@/lib/supabase/service-role";
+
+export type SyncSource = "webhook" | "sidecar" | "manual";
+export type PrintRunStatus = "printing" | "completed" | "failed" | "cancelled";
+
+export type StudioPrintRun = {
+  bambuddy_archive_id: number;
+  bambuddy_run_id: number;
+  filename: string;
+  status: PrintRunStatus;
+  spoolman_id: number | null;
+  actual_grams: number;
+  filament_cost: number;
+  duration_sec: number;
+  started_at: string | null;
+  completed_at: string | null;
+};
+
+export type FilamentSnapshot = {
+  spoolman_id: number;
+  vendor: string | null;
+  material: string;
+  name: string;
+  color_hex: string;
+  initial_weight_grams: number;
+  remaining_grams: number;
+  price_mmk: number;
+  is_low_stock: boolean;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function finiteNumber(value: unknown) {
+  const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function validDate(value: unknown) {
+  if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) return null;
+  return new Date(value).toISOString();
+}
+
+function validStatus(value: unknown): value is PrintRunStatus {
+  return value === "printing" || value === "completed" || value === "failed" || value === "cancelled";
+}
+
+export function isStudioSyncAuthorized(request: Request) {
+  const configuredSecret = process.env.STUDIO_SYNC_SECRET;
+  const authorization = request.headers.get("authorization");
+  if (!configuredSecret || !authorization) return false;
+
+  const match = /^Bearer ([^\s]+)$/i.exec(authorization);
+  if (!match) return false;
+
+  const providedDigest = createHash("sha256").update(match[1]).digest();
+  const configuredDigest = createHash("sha256").update(configuredSecret).digest();
+  return timingSafeEqual(providedDigest, configuredDigest);
+}
+
+export function parseStudioPrintRun(value: unknown): StudioPrintRun | null {
+  if (!isRecord(value)) return null;
+  const archiveId = finiteNumber(value.bambuddy_archive_id);
+  const runId = finiteNumber(value.bambuddy_run_id ?? 0);
+  const actualGrams = finiteNumber(value.actual_grams ?? 0);
+  const filamentCost = finiteNumber(value.filament_cost ?? 0);
+  const durationSec = finiteNumber(value.duration_sec ?? 0);
+  const hasSpoolmanId = value.spoolman_id !== null && value.spoolman_id !== undefined;
+  const spoolmanId = hasSpoolmanId ? finiteNumber(value.spoolman_id) : null;
+
+  if (
+    archiveId === null ||
+    !Number.isSafeInteger(archiveId) ||
+    archiveId < 0 ||
+    runId === null ||
+    !Number.isSafeInteger(runId) ||
+    runId < 0 ||
+    actualGrams === null ||
+    actualGrams < 0 ||
+    filamentCost === null ||
+    filamentCost < 0 ||
+    durationSec === null ||
+    !Number.isInteger(durationSec) ||
+    durationSec < 0 ||
+    (hasSpoolmanId &&
+      (spoolmanId === null || !Number.isInteger(spoolmanId) || spoolmanId < 0)) ||
+    typeof value.filename !== "string" ||
+    !value.filename.trim() ||
+    !validStatus(value.status)
+  ) {
+    return null;
+  }
+
+  return {
+    bambuddy_archive_id: archiveId,
+    bambuddy_run_id: runId,
+    filename: value.filename.trim(),
+    status: value.status,
+    spoolman_id: spoolmanId,
+    actual_grams: actualGrams,
+    filament_cost: filamentCost,
+    duration_sec: durationSec,
+    started_at: validDate(value.started_at),
+    completed_at: validDate(value.completed_at),
+  };
+}
+
+export function parseFilamentSnapshot(value: unknown): FilamentSnapshot | null {
+  if (!isRecord(value)) return null;
+  const spoolmanId = finiteNumber(value.spoolman_id);
+  const initialWeight = finiteNumber(value.initial_weight_grams);
+  const remainingWeight = finiteNumber(value.remaining_grams);
+  const price = finiteNumber(value.price_mmk ?? 0);
+
+  if (
+    spoolmanId === null ||
+    !Number.isInteger(spoolmanId) ||
+    spoolmanId < 0 ||
+    initialWeight === null ||
+    initialWeight < 0 ||
+    remainingWeight === null ||
+    remainingWeight < 0 ||
+    price === null ||
+    price < 0 ||
+    typeof value.name !== "string" ||
+    !value.name.trim() ||
+    typeof value.material !== "string" ||
+    !value.material.trim()
+  ) {
+    return null;
+  }
+
+  return {
+    spoolman_id: spoolmanId,
+    vendor: typeof value.vendor === "string" ? value.vendor : null,
+    material: value.material.trim(),
+    name: value.name.trim(),
+    color_hex:
+      typeof value.color_hex === "string" && /^#?[0-9a-f]{6}$/i.test(value.color_hex)
+        ? value.color_hex.startsWith("#")
+          ? value.color_hex
+          : `#${value.color_hex}`
+        : "#CBD5E1",
+    initial_weight_grams: initialWeight,
+    remaining_grams: remainingWeight,
+    price_mmk: price,
+    is_low_stock: value.is_low_stock === true,
+  };
+}
+
+export function parseOrderCode(filename: string) {
+  return /\b(ORD-\d+)(?=\b|_)/i.exec(filename)?.[1]?.toUpperCase() ?? null;
+}
+
+export function parseReadyMadeStockId(filename: string) {
+  const match = /\b(?:STK|SKU)-([0-9a-f-]{36})(?=\b|_)/i.exec(filename);
+  return match?.[1] ?? null;
+}
+
+export async function upsertStudioPrintRun(run: StudioPrintRun, syncedVia: SyncSource) {
+  const supabase = getServiceRoleClient();
+  const orderCode = parseOrderCode(run.filename);
+  let linkedOrder: { id: string; total: number; status: string } | null = null;
+  if (orderCode) {
+    const { data, error } = await supabase
+      .from("orders")
+      .select("id, total, status")
+      .eq("order_code", orderCode)
+      .maybeSingle();
+    if (error) throw new Error(`Unable to match order ${orderCode}: ${error.message}`);
+    linkedOrder = data;
+  }
+
+  const { data: existingRun, error: existingError } = await supabase
+    .from("print_runs")
+    .select("order_id, is_internal, status, started_at, completed_at, actual_grams, filament_cost, duration_sec")
+    .eq("bambuddy_archive_id", run.bambuddy_archive_id)
+    .eq("bambuddy_run_id", run.bambuddy_run_id)
+    .maybeSingle();
+  if (existingError) throw new Error(`Unable to inspect print run: ${existingError.message}`);
+
+  let filamentCost = run.filament_cost;
+  if (filamentCost === 0 && run.actual_grams > 0 && run.spoolman_id !== null) {
+    const { data: spool, error: spoolError } = await supabase
+      .from("filament_stock_cache")
+      .select("cost_per_gram")
+      .eq("spoolman_id", run.spoolman_id)
+      .maybeSingle();
+    if (spoolError) throw new Error(`Unable to load cached filament costs: ${spoolError.message}`);
+    const cost = finiteNumber(spool?.cost_per_gram);
+    if (cost !== null) filamentCost = run.actual_grams * cost;
+  }
+
+  const actualGrams =
+    run.actual_grams === 0 ? finiteNumber(existingRun?.actual_grams) ?? 0 : run.actual_grams;
+  const durationSec = Math.max(run.duration_sec, finiteNumber(existingRun?.duration_sec) ?? 0);
+  if (filamentCost === 0) filamentCost = finiteNumber(existingRun?.filament_cost) ?? 0;
+  const status =
+    existingRun &&
+    validStatus(existingRun.status) &&
+    existingRun.status !== "printing" &&
+    run.status === "printing"
+      ? existingRun.status
+      : run.status;
+  const orderId = linkedOrder?.id ?? existingRun?.order_id ?? null;
+  const { error: upsertError } = await supabase.from("print_runs").upsert(
+    {
+      bambuddy_archive_id: run.bambuddy_archive_id,
+      bambuddy_run_id: run.bambuddy_run_id,
+      filename: run.filename,
+      status,
+      actual_grams: actualGrams,
+      order_id: orderId,
+      filament_cost: filamentCost,
+      power_wear_cost: (durationSec / 3600) * (45 + 300),
+      duration_sec: durationSec,
+      synced_via: syncedVia,
+      started_at: run.started_at ?? existingRun?.started_at ?? null,
+      completed_at: run.completed_at ?? existingRun?.completed_at ?? null,
+      is_internal: existingRun?.is_internal ?? false,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "bambuddy_archive_id,bambuddy_run_id" },
+  );
+  if (upsertError) throw new Error(`Unable to save print run: ${upsertError.message}`);
+
+  if (!orderId) {
+    return { orderId: null, orderCode, stockProductId: parseReadyMadeStockId(run.filename) };
+  }
+
+  const { data: order, error: orderError } = await supabase
+    .from("orders")
+    .select("id, total, status")
+    .eq("id", orderId)
+    .single();
+  if (orderError) throw new Error(`Unable to load linked order: ${orderError.message}`);
+
+  const { data: runs, error: runsError } = await supabase
+    .from("print_runs")
+    .select("filament_cost, power_wear_cost")
+    .eq("order_id", orderId);
+  if (runsError) throw new Error(`Unable to calculate order costs: ${runsError.message}`);
+
+  const actualCost = (runs ?? []).reduce((total, item) => {
+    return total + (finiteNumber(item.filament_cost) ?? 0) + (finiteNumber(item.power_wear_cost) ?? 0);
+  }, 0);
+  const update: { actual_cost: number; net_profit: number; status?: string } = {
+    actual_cost: actualCost,
+    net_profit: (finiteNumber(order.total) ?? 0) - actualCost,
+  };
+  if (status === "printing" && order.status === "pending") update.status = "printing";
+  if (status === "completed") update.status = "completed";
+
+  const { error: updateError } = await supabase
+    .from("orders")
+    .update(update)
+    .eq("id", orderId);
+  if (updateError) throw new Error(`Unable to update linked order cost/status: ${updateError.message}`);
+
+  return { orderId, orderCode, stockProductId: parseReadyMadeStockId(run.filename) };
+}

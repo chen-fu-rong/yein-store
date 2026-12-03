@@ -101,7 +101,7 @@ export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">
   const placedDate = new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "UTC",
+    timeZone: "Asia/Yangon",
   }).format(new Date(order.created_at));
 
   return (
@@ -134,7 +134,7 @@ export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Date</p>
-            <p className="mt-1 text-sm text-slate-800">{placedDate} UTC</p>
+            <p className="mt-1 text-sm text-slate-800">{placedDate} MMT</p>
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Customer</p>

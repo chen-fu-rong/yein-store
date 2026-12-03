@@ -1,10 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Clock3, MessageCircle, Send, Weight } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
+import { supabase } from "@/lib/supabase/client";
 
-const filaments = [
+type QuoteFilament = {
+  id: number;
+  name: string;
+  pricePerKg: number;
+};
+
+const FALLBACK_FILAMENTS: QuoteFilament[] = [
   { id: 1, name: "Standard PLA", pricePerKg: 100000 },
   { id: 2, name: "Premium PETG/Silk", pricePerKg: 100000 },
 ];
@@ -16,10 +23,52 @@ const fieldClassName =
   "mt-2 h-14 w-full rounded-2xl border border-slate-200 bg-white px-4 text-base text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100";
 
 export function PrintQuoteCalculator() {
-  const [filamentId, setFilamentId] = useState(String(filaments[0].id));
+  const [filaments, setFilaments] = useState(FALLBACK_FILAMENTS);
+  const [filamentId, setFilamentId] = useState(String(FALLBACK_FILAMENTS[0].id));
   const [weight, setWeight] = useState("");
   const [hours, setHours] = useState("");
   const [minutes, setMinutes] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    if (!supabase) return () => { active = false; };
+
+    void supabase
+      .from("filament_stock_cache")
+      .select("spoolman_id, name, price_mmk, initial_weight_grams")
+      .gt("remaining_grams", 0)
+      .order("name", { ascending: true })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          console.warn("Unable to load cached filament prices:", error.message);
+          return;
+        }
+        if (!data?.length) return;
+
+        const cachedFilaments = data
+          .map((filament) => ({
+            id: filament.spoolman_id,
+            name: filament.name,
+            pricePerKg:
+              Number(filament.price_mmk) / Number(filament.initial_weight_grams) * 1000,
+          }))
+          .filter((filament) =>
+            Number.isFinite(filament.pricePerKg) && filament.pricePerKg >= 0,
+          );
+        if (!cachedFilaments.length) return;
+        setFilaments(cachedFilaments);
+        setFilamentId((selectedId) =>
+          cachedFilaments.some((filament) => String(filament.id) === selectedId)
+            ? selectedId
+            : String(cachedFilaments[0].id),
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const estimate = useMemo(() => {
     if (weight.trim() === "" || hours.trim() === "" || minutes.trim() === "") {
@@ -61,7 +110,7 @@ export function PrintQuoteCalculator() {
     const roundedPrice = Math.ceil(exactPrice / 500) * 500;
 
     return roundedPrice;
-  }, [filamentId, hours, minutes, weight]);
+  }, [filamentId, filaments, hours, minutes, weight]);
 
   function createOrderMessage() {
     if (estimate === null) {

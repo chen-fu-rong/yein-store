@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ShoppingCart } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -13,8 +13,40 @@ export function SiteNavigation() {
   const router = useRouter();
   const { user, loading } = useAuth();
   const { itemCount } = useCart();
+  const [adminUserId, setAdminUserId] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    if (!user || !supabase) return () => { active = false; };
+
+    void Promise.resolve(
+      supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle(),
+    )
+      .then(({ data, error: profileError }) => {
+        if (!active) return;
+        if (profileError) {
+          setAdminUserId(null);
+          console.warn("Unable to verify navigation role:", profileError.message);
+          return;
+        }
+        setAdminUserId(data?.role === "admin" ? user.id : null);
+      })
+      .catch((profileError: unknown) => {
+        if (!active) return;
+        setAdminUserId(null);
+        console.warn("Unable to verify navigation role:", profileError);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   async function handleSignOut() {
     if (!supabase) {
@@ -70,9 +102,16 @@ export function SiteNavigation() {
           </Link>
           {!loading && user ? (
             <>
-              <Link href="/pos" className="text-sm text-slate-600 hover:text-slate-900">
-                POS
-              </Link>
+              {adminUserId === user.id ? (
+                <>
+                  <Link href="/pos" className="text-sm text-slate-600 hover:text-slate-900">
+                    POS
+                  </Link>
+                  <Link href="/admin" className="text-sm text-slate-600 hover:text-slate-900">
+                    Admin
+                  </Link>
+                </>
+              ) : null}
               <button
                 type="button"
                 onClick={handleSignOut}

@@ -244,13 +244,16 @@ export function OrdersManager() {
     const message = `မင်္ဂလာပါ ${order.customer_name || "လူကြီးမင်း"}၊ လူကြီးမင်း၏ အော်ဒါ (${order.order_number}) အတွက် ငွေလက်ခံရရှိပါသည်။ E-Voucher ကို ဤလင့်ခ်တွင် ကြည့်ရှုနိုင်ပါသည် - ${receiptUrl}`;
     const encodedMessage = encodeURIComponent(message);
 
+    const digits = (order.customer_phone ?? "").replace(/\D/g, "");
+    const internationalPhone = digits.startsWith("0") ? `+95${digits.slice(1)}` : `+${digits}`;
     if (channel === "telegram") {
-      window.open(`https://t.me/applingg?text=${encodedMessage}`, "_blank", "noopener,noreferrer");
+      const telegramUrl = digits
+        ? `https://t.me/${encodeURIComponent(internationalPhone)}?text=${encodedMessage}`
+        : `https://t.me/share/url?url=${encodeURIComponent(receiptUrl)}&text=${encodedMessage}`;
+      window.open(telegramUrl, "_blank", "noopener,noreferrer");
       return;
     }
 
-    const digits = (order.customer_phone ?? "").replace(/\D/g, "");
-    const internationalPhone = digits.startsWith("0") ? `+95${digits.slice(1)}` : `+${digits}`;
     const viberUrl = `viber://chat?number=${encodeURIComponent(internationalPhone)}&draft=${encodedMessage}`;
     window.location.assign(viberUrl);
   }

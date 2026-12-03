@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""Reconcile local Bambuddy and Spoolman data with Yein Store."""
+
+import json
+import logging
+import os
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, urljoin
+from urllib.request import Request, urlopen
+
+
+LOG = logging.getLogger("yein-studio-sync")
+SYNC_INTERVAL_SECONDS = max(10, int(os.environ.get("SYNC_INTERVAL_SECONDS", "300")))
+STATE_PATH = Path(os.environ.get("STATE_PATH", "state.json"))
+RETRY_ATTEMPTS = 5
+
+
+def required_env(name):
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"{name} must be configured")
+    return value.rstrip("/") if name.endswith("_URL") else value
+
+
+BAMBUDDY_URL = required_env("BAMBUDDY_URL")
+BAMBUDDY_API_KEY = required_env("BAMBUDDY_API_KEY")
+SPOOLMAN_URL = required_env("SPOOLMAN_URL")
+YEIN_SYNC_URL = os.environ.get(
+    "YEIN_SYNC_URL", "https://yein.store/api/sync/reconcile"
+).strip()
+STUDIO_SYNC_SECRET = required_env("STUDIO_SYNC_SECRET")
+
+
+def iso_datetime(value):
+    if isinstance(value, (int, float)):
+        return datetime.fromtimestamp(value, tz=timezone.utc).isoformat()
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(timezone.utc).isoformat()
+        except ValueError:
+            return None
+    return None
+
+
+def read_cursor():
+    if STATE_PATH.exists():
+        try:
+            state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+            cursor = iso_datetime(state.get("last_synced_at")) if isinstance(state, dict) else None
+            if cursor:
+                return cursor
+        except (OSError, ValueError, TypeError, AttributeError) as error:
+            LOG.warning("Could not read the sync cursor (%s); starting with a 7-day lookback.", error)
+    return (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+
+
+def write_cursor(cursor):
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = STATE_PATH.with_suffix(STATE_PATH.suffix + ".tmp")
+    temporary_path.write_text(
+        json.dumps({"last_synced_at": cursor}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    temporary_path.replace(STATE_PATH)
+
+
+def request_json(url, headers=None, payload=None):
+    request_headers = dict(headers or {})
+    body = None
+    if payload is not None:
+        body = json.dumps(payload).encode("utf-8")
+        request_headers["Content-Type"] = "application/json"
+    request = Request(url, data=body, headers=request_headers)
+    with urlopen(request, timeout=30) as response:
+        content = response.read()
+        return response.status, json.loads(content) if content else {}
+
+
+def list_payload(payload, keys):
+    if isinstance(payload, list):
+        return payload
+    if isinstance(payload, dict):
+        for key in keys:
+            value = payload.get(key)
+            if isinstance(value, list):
+                return value
+    raise ValueError(f"Unexpected list response; expected one of {', '.join(keys)}")
+
+
+def fetch_spools():
+    _, payload = request_json(
+        urljoin(SPOOLMAN_URL + "/", "api/v1/spool"),
+        headers={"Accept": "application/json"},
+    )
+    raw_spools = list_payload(payload, ("spools", "items", "data"))
+    spools = []
+    price_by_id = {}
+
+    for spool in raw_spools:
+        if not isinstance(spool, dict):
+            continue
+        filament = spool.get("filament")
+        if not isinstance(filament, dict):
+            filament = {}
+        spool_id = spool.get("id")
+        initial_weight = spool.get("initial_weight", filament.get("weight", 0))
+        remaining_weight = spool.get(
+            "remaining_weight", spool.get("remaining_grams", 0)
+        )
+        price = spool.get("price")
+        if price is None:
+            price = filament.get("price", 0)
+        try:
+            spool_id = int(spool_id)
+            initial_weight = max(0.0, float(initial_weight or 0))
+            remaining_weight = max(0.0, float(remaining_weight or 0))
+            price = max(0.0, float(price or 0))
+        except (TypeError, ValueError):
+            continue
+        name = filament.get("name") or spool.get("name")
+        material = filament.get("material") or "Unknown"
+        if not name or initial_weight <= 0:
+            continue
+        item = {
+            "spoolman_id": spool_id,
+            "vendor": filament.get("vendor"),
+            "material": str(material),
+            "name": str(name),
+            "color_hex": filament.get("color_hex") or "#CBD5E1",
+            "initial_weight_grams": initial_weight,
+            "remaining_grams": remaining_weight,
+            "price_mmk": price,
+            "is_low_stock": remaining_weight < initial_weight * 0.2,
+        }
+        spools.append(item)
+        price_by_id[spool_id] = (price, initial_weight)
+    return spools, price_by_id
+
+
+def archive_items(payload):
+    archives = list_payload(payload, ("prints", "archives", "items", "data"))
+    for archive in archives:
+        if not isinstance(archive, dict):
+            continue
+        archive_id = archive.get("bambuddy_archive_id", archive.get("archive_id", archive.get("id")))
+        nested_runs = archive.get("runs")
+        if isinstance(nested_runs, list) and nested_runs:
+            for index, run in enumerate(nested_runs):
+                if isinstance(run, dict):
+                    yield archive_id, run, index
+        else:
+            yield archive_id, archive, 0
+
+
+def normalized_status(value):
+    status = str(value or "").lower()
+    if status in ("printing", "running", "started"):
+        return "printing"
+    if status in ("completed", "complete", "finished", "success", "succeeded"):
+        return "completed"
+    if status in ("failed", "error"):
+        return "failed"
+    if status in ("cancelled", "canceled"):
+        return "cancelled"
+    return None
+
+
+def normalize_runs(payload, spool_prices):
+    runs = []
+    archive_times = []
+    for archive_id, raw, index in archive_items(payload):
+        if not isinstance(raw, dict):
+            continue
+        try:
+            archive_id = int(archive_id)
+            run_id = int(raw.get("bambuddy_run_id", raw.get("run_id", raw.get("id", index))) or 0)
+        except (TypeError, ValueError):
+            continue
+
+        filename = raw.get("filename") or raw.get("file_name") or raw.get("gcode_file")
+        status = normalized_status(raw.get("status", raw.get("state")))
+        if not filename or not status:
+            continue
+
+        try:
+            actual_grams = max(
+                0.0,
+                float(raw.get("actual_grams", raw.get("used_filament_grams", raw.get("filament_used_grams", 0))) or 0),
+            )
+            duration_sec = max(
+                0,
+                int(float(raw.get("duration_sec", raw.get("print_duration", 0)) or 0)),
+            )
+            spoolman_id = raw.get("spoolman_id", raw.get("spool_id"))
+            spoolman_id = int(spoolman_id) if spoolman_id is not None else None
+        except (TypeError, ValueError):
+            continue
+
+        filament_cost = raw.get("filament_cost")
+        if filament_cost is None and spoolman_id in spool_prices:
+            price, initial_weight = spool_prices[spoolman_id]
+            filament_cost = actual_grams * price / initial_weight if initial_weight > 0 else 0
+        try:
+            filament_cost = max(0.0, float(filament_cost or 0))
+        except (TypeError, ValueError):
+            filament_cost = 0.0
+
+        started_at = iso_datetime(raw.get("started_at", raw.get("start_time")))
+        completed_at = iso_datetime(raw.get("completed_at", raw.get("end_time")))
+        for run_time in (started_at, completed_at):
+            if run_time:
+                archive_times.append(run_time)
+        runs.append(
+            {
+                "bambuddy_archive_id": archive_id,
+                "bambuddy_run_id": run_id,
+                "filename": str(filename),
+                "status": status,
+                "spoolman_id": spoolman_id,
+                "actual_grams": actual_grams,
+                "filament_cost": filament_cost,
+                "duration_sec": duration_sec,
+                "started_at": started_at,
+                "completed_at": completed_at,
+            }
+        )
+    return runs, max(archive_times) if archive_times else None
+
+
+def printer_online():
+    endpoint = urljoin(BAMBUDDY_URL + "/", "api/v1/printer")
+    try:
+        _, payload = request_json(endpoint, headers={"X-API-Key": BAMBUDDY_API_KEY})
+    except (HTTPError, URLError, TimeoutError, ValueError, OSError):
+        return False
+    if isinstance(payload, dict):
+        online = payload.get("printer_online", payload.get("online"))
+        if isinstance(online, bool):
+            return online
+        status = str(payload.get("status", "")).lower()
+        return status in ("online", "idle", "printing", "ready")
+    return False
+
+
+def post_batch_with_retry(batch):
+    headers = {
+        "Authorization": f"Bearer {STUDIO_SYNC_SECRET}",
+        "Accept": "application/json",
+    }
+    for attempt in range(RETRY_ATTEMPTS):
+        try:
+            status, response = request_json(YEIN_SYNC_URL, headers=headers, payload=batch)
+            if status != 200:
+                raise RuntimeError(f"Yein sync returned HTTP {status}")
+            return response
+        except HTTPError as error:
+            if 400 <= error.code < 500:
+                raise RuntimeError(f"Yein sync rejected the batch with HTTP {error.code}") from error
+            last_error = error
+        except (URLError, TimeoutError, OSError, ValueError, RuntimeError) as error:
+            last_error = error
+
+        if attempt + 1 < RETRY_ATTEMPTS:
+            delay = min(60, 2 ** attempt)
+            LOG.warning("Sync request failed (%s); retrying in %ss.", last_error, delay)
+            time.sleep(delay)
+    raise RuntimeError(f"Sync failed after {RETRY_ATTEMPTS} attempts: {last_error}")
+
+
+def synchronize_once(cursor):
+    started_at = datetime.now(timezone.utc).isoformat()
+    query = urlencode({"date_from": cursor})
+    archives_url = urljoin(BAMBUDDY_URL + "/", "api/v1/archives/prints") + "?" + query
+    _, archive_payload = request_json(
+        archives_url,
+        headers={"X-API-Key": BAMBUDDY_API_KEY, "Accept": "application/json"},
+    )
+    spools, spool_prices = fetch_spools()
+    runs, last_archive_time = normalize_runs(archive_payload, spool_prices)
+    batch = {
+        "runs": runs,
+        "spools": spools,
+        "printer_online": printer_online(),
+        "last_archive_time": last_archive_time,
+    }
+    response = post_batch_with_retry(batch)
+    if not isinstance(response, dict) or response.get("ok") is not True:
+        raise RuntimeError("Yein sync returned an unexpected response.")
+    write_cursor(started_at)
+    return len(runs), len(spools)
+
+
+def main():
+    logging.basicConfig(
+        level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
+    cursor = read_cursor()
+    LOG.info("Starting studio sync with cursor %s", cursor)
+    while True:
+        try:
+            runs_count, spools_count = synchronize_once(cursor)
+            cursor = read_cursor()
+            LOG.info("Synchronized %s print runs and %s spools.", runs_count, spools_count)
+        except Exception as error:  # Keep the sidecar alive; cursor advances only after HTTP 200.
+            LOG.exception("Studio sync failed; retaining cursor %s: %s", cursor, error)
+        time.sleep(SYNC_INTERVAL_SECONDS)
+
+
+if __name__ == "__main__":
+    main()
