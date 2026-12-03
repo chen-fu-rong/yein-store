@@ -12,6 +12,29 @@ from urllib.parse import urlencode, urljoin
 from urllib.request import Request, urlopen
 
 
+def load_env_file(path):
+    if not path.is_file():
+        return
+
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        name, separator, value = line.partition("=")
+        name = name.strip()
+        if not separator or not name or name in os.environ:
+            continue
+
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        os.environ[name] = value
+
+
+load_env_file(Path(__file__).resolve().with_name(".env"))
+
 LOG = logging.getLogger("yein-studio-sync")
 SYNC_INTERVAL_SECONDS = max(10, int(os.environ.get("SYNC_INTERVAL_SECONDS", "300")))
 STATE_PATH = Path(os.environ.get("STATE_PATH", "state.json"))
@@ -77,9 +100,14 @@ def request_json(url, headers=None, payload=None):
         body = json.dumps(payload).encode("utf-8")
         request_headers["Content-Type"] = "application/json"
     request = Request(url, data=body, headers=request_headers)
-    with urlopen(request, timeout=30) as response:
-        content = response.read()
-        return response.status, json.loads(content) if content else {}
+    try:
+        with urlopen(request, timeout=30) as response:
+            content = response.read()
+            return response.status, json.loads(content) if content else {}
+    except HTTPError as error:
+        details = error.read().decode("utf-8", errors="replace")
+        LOG.error("HTTP %s for %s: %s", error.code, url, details)
+        raise
 
 
 def list_payload(payload, keys):
@@ -275,7 +303,8 @@ def post_batch_with_retry(batch):
 
 def synchronize_once(cursor):
     started_at = datetime.now(timezone.utc).isoformat()
-    query = urlencode({"date_from": cursor})
+    date_to = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%d")
+    query = urlencode({"date_from": cursor[:10], "date_to": date_to})
     archives_url = urljoin(BAMBUDDY_URL + "/", "api/v1/archives/prints") + "?" + query
     _, archive_payload = request_json(
         archives_url,
