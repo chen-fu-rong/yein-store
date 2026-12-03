@@ -8,7 +8,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urljoin
+from urllib.parse import quote, urlencode, urljoin
 from urllib.request import Request, urlopen
 
 
@@ -276,16 +276,24 @@ def printer_online():
     for printer in printers:
         if not isinstance(printer, dict):
             continue
-        if any(
-            printer.get(field) is True
-            for field in ("connected", "is_connected", "online")
-        ):
-            return True
+        printer_id = printer.get("id")
+        if not isinstance(printer_id, (str, int)) or not str(printer_id).strip():
+            continue
 
-        state = printer.get("state")
-        if isinstance(state, str) and state.strip():
-            if state.strip().lower() not in ("offline", "disconnected"):
-                return True
+        status_endpoint = urljoin(
+            BAMBUDDY_URL + "/",
+            f"api/v1/printers/{quote(str(printer_id), safe='')}/status",
+        )
+        try:
+            _, status = request_json(
+                status_endpoint,
+                headers={"X-API-Key": BAMBUDDY_API_KEY},
+            )
+        except (HTTPError, URLError, TimeoutError, ValueError, OSError):
+            continue
+
+        if isinstance(status, dict) and status.get("connected") is True:
+            return True
 
     return False
 
