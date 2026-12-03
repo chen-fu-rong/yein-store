@@ -262,17 +262,31 @@ def normalize_runs(payload, spool_prices):
 
 
 def printer_online():
-    endpoint = urljoin(BAMBUDDY_URL + "/", "api/v1/printer")
+    endpoint = urljoin(BAMBUDDY_URL + "/", "api/v1/printers/")
     try:
         _, payload = request_json(endpoint, headers={"X-API-Key": BAMBUDDY_API_KEY})
     except (HTTPError, URLError, TimeoutError, ValueError, OSError):
         return False
-    if isinstance(payload, dict):
-        online = payload.get("printer_online", payload.get("online"))
-        if isinstance(online, bool):
-            return online
-        status = str(payload.get("status", "")).lower()
-        return status in ("online", "idle", "printing", "ready")
+
+    try:
+        printers = list_payload(payload, ("printers", "items", "data"))
+    except ValueError:
+        return False
+
+    for printer in printers:
+        if not isinstance(printer, dict):
+            continue
+        if any(
+            printer.get(field) is True
+            for field in ("connected", "is_connected", "online")
+        ):
+            return True
+
+        state = printer.get("state")
+        if isinstance(state, str) and state.strip():
+            if state.strip().lower() not in ("offline", "disconnected"):
+                return True
+
     return False
 
 
