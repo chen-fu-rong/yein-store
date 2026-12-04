@@ -1,0 +1,284 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase/client";
+
+type Period = 1 | 30 | null;
+
+type RecentOrder = {
+  order_code: string;
+  customer_name: string;
+  total: number;
+  paid_amount: number;
+  balance_due: number;
+  actual_cost: number;
+  net_profit: number;
+  status: string;
+  created_at: string;
+};
+
+type PnlSummary = {
+  total_revenue: number;
+  total_collected: number;
+  total_outstanding: number;
+  total_filament_cost: number;
+  total_power_wear_cost: number;
+  total_extra_cost: number;
+  total_failed_waste: number;
+  net_profit: number;
+  order_count: number;
+  completed_runs: number;
+  failed_runs: number;
+  recent_orders: RecentOrder[];
+};
+
+const periodOptions: { label: string; value: Period }[] = [
+  { label: "Today", value: 1 },
+  { label: "30 Days", value: 30 },
+  { label: "All Time", value: null },
+];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function finiteNumber(value: unknown) {
+  const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseSummary(value: unknown): PnlSummary | null {
+  if (!isRecord(value) || !Array.isArray(value.recent_orders)) return null;
+  const numberFields = [
+    "total_revenue",
+    "total_collected",
+    "total_outstanding",
+    "total_filament_cost",
+    "total_power_wear_cost",
+    "total_extra_cost",
+    "total_failed_waste",
+    "net_profit",
+    "order_count",
+    "completed_runs",
+    "failed_runs",
+  ] as const;
+  const numbers = numberFields.map((key) => finiteNumber(value[key]));
+  if (numbers.some((item) => item === null)) return null;
+
+  const recentOrders: RecentOrder[] = [];
+  for (const entry of value.recent_orders) {
+    if (!isRecord(entry)) return null;
+    const total = finiteNumber(entry.total);
+    const paidAmount = finiteNumber(entry.paid_amount);
+    const balanceDue = finiteNumber(entry.balance_due);
+    const actualCost = finiteNumber(entry.actual_cost);
+    const netProfit = finiteNumber(entry.net_profit);
+    if (
+      typeof entry.order_code !== "string" ||
+      typeof entry.customer_name !== "string" ||
+      typeof entry.status !== "string" ||
+      typeof entry.created_at !== "string" ||
+      total === null ||
+      paidAmount === null ||
+      balanceDue === null ||
+      actualCost === null ||
+      netProfit === null
+    ) {
+      return null;
+    }
+    recentOrders.push({
+      order_code: entry.order_code,
+      customer_name: entry.customer_name,
+      total,
+      paid_amount: paidAmount,
+      balance_due: balanceDue,
+      actual_cost: actualCost,
+      net_profit: netProfit,
+      status: entry.status,
+      created_at: entry.created_at,
+    });
+  }
+
+  return {
+    total_revenue: numbers[0] ?? 0,
+    total_collected: numbers[1] ?? 0,
+    total_outstanding: numbers[2] ?? 0,
+    total_filament_cost: numbers[3] ?? 0,
+    total_power_wear_cost: numbers[4] ?? 0,
+    total_extra_cost: numbers[5] ?? 0,
+    total_failed_waste: numbers[6] ?? 0,
+    net_profit: numbers[7] ?? 0,
+    order_count: numbers[8] ?? 0,
+    completed_runs: numbers[9] ?? 0,
+    failed_runs: numbers[10] ?? 0,
+    recent_orders: recentOrders,
+  };
+}
+
+function formatMMK(value: number) {
+  return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value)} MMK`;
+}
+
+function KpiCard({
+  label,
+  value,
+  detail,
+  color = "text-slate-950",
+}: {
+  label: string;
+  value: string;
+  detail: string;
+  color?: string;
+}) {
+  return (
+    <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className={`mt-3 text-2xl font-bold tracking-tight ${color}`}>{value}</p>
+      <p className="mt-2 text-xs text-slate-500">{detail}</p>
+    </article>
+  );
+}
+
+export function PnlDashboard() {
+  const [period, setPeriod] = useState<Period>(30);
+  const [summary, setSummary] = useState<PnlSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const loadSummary = useCallback(async () => {
+    if (!supabase) {
+      setError("Supabase is not configured. Financial reports are unavailable.");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const { data, error: rpcError } = await supabase.rpc("get_studio_pnl_summary", {
+        p_days: period,
+      });
+      if (rpcError) throw new Error(rpcError.message);
+      const parsed = parseSummary(data);
+      if (!parsed) throw new Error("The financial report returned an invalid response.");
+      setSummary(parsed);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Unable to load the financial report.");
+    } finally {
+      setLoading(false);
+    }
+  }, [period]);
+
+  useEffect(() => {
+    void Promise.resolve().then(loadSummary);
+  }, [loadSummary]);
+
+  const totalCosts = summary
+    ? summary.total_filament_cost + summary.total_power_wear_cost + summary.total_extra_cost
+    : 0;
+  const profitMargin = summary && summary.total_revenue > 0
+    ? (summary.net_profit / summary.total_revenue) * 100
+    : 0;
+
+  return (
+    <section className="space-y-6 print:hidden">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Financial overview</p>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Profit &amp; Waste (P&amp;L)</h2>
+          <p className="mt-1 text-sm text-slate-500">Revenue, collections, production costs, and failed print waste.</p>
+        </div>
+        <div className="flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm" aria-label="Report period">
+          {periodOptions.map((option) => (
+            <button
+              key={option.label}
+              type="button"
+              aria-pressed={period === option.value}
+              onClick={() => setPeriod(option.value)}
+              className={`rounded-lg px-3 py-2 text-xs font-semibold ${
+                period === option.value ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {error ? <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p> : null}
+      {loading && !summary ? (
+        <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading financial summary…</p>
+      ) : summary ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <KpiCard
+              label="Revenue"
+              value={formatMMK(summary.total_revenue)}
+              detail={`${summary.order_count} orders in period`}
+            />
+            <KpiCard
+              label="Collected vs. Outstanding"
+              value={formatMMK(summary.total_collected)}
+              detail={`${formatMMK(summary.total_outstanding)} balance due`}
+              color="text-emerald-700"
+            />
+            <KpiCard
+              label="Total Costs"
+              value={formatMMK(totalCosts)}
+              detail={`Filament ${formatMMK(summary.total_filament_cost)} · Power/wear ${formatMMK(summary.total_power_wear_cost)} · Extra ${formatMMK(summary.total_extra_cost)}`}
+            />
+            <KpiCard
+              label="Failed Print Waste"
+              value={formatMMK(summary.total_failed_waste)}
+              detail={`${summary.failed_runs} failed/cancelled runs · ${summary.completed_runs} completed`}
+              color="text-rose-700"
+            />
+            <KpiCard
+              label="Net Profit & Margin"
+              value={formatMMK(summary.net_profit)}
+              detail={`${profitMargin.toFixed(1)}% margin`}
+              color={summary.net_profit >= 0 ? "text-emerald-700" : "text-rose-700"}
+            />
+          </div>
+
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-100 px-5 py-4">
+              <h3 className="text-sm font-semibold text-slate-900">Recent orders</h3>
+            </div>
+            {summary.recent_orders.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[780px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-5 py-3">Order Code</th>
+                      <th className="px-5 py-3">Customer</th>
+                      <th className="px-5 py-3 text-right">Total</th>
+                      <th className="px-5 py-3 text-right">Balance Due</th>
+                      <th className="px-5 py-3 text-right">Actual Cost</th>
+                      <th className="px-5 py-3 text-right">Net Profit</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {summary.recent_orders.map((order) => (
+                      <tr key={order.order_code}>
+                        <td className="px-5 py-3 font-mono text-xs font-semibold text-violet-700">{order.order_code}</td>
+                        <td className="px-5 py-3 text-slate-700">{order.customer_name || "Walk-in customer"}</td>
+                        <td className="whitespace-nowrap px-5 py-3 text-right">{formatMMK(order.total)}</td>
+                        <td className="whitespace-nowrap px-5 py-3 text-right text-amber-700">{formatMMK(order.balance_due)}</td>
+                        <td className="whitespace-nowrap px-5 py-3 text-right text-slate-600">{formatMMK(order.actual_cost)}</td>
+                        <td className={`whitespace-nowrap px-5 py-3 text-right font-semibold ${order.net_profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                          {formatMMK(order.net_profit)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="px-5 py-8 text-center text-sm text-slate-500">No orders in this period.</p>
+            )}
+          </section>
+        </>
+      ) : null}
+    </section>
+  );
+}

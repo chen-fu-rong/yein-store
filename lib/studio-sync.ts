@@ -164,11 +164,11 @@ export function parseReadyMadeStockId(filename: string) {
 export async function upsertStudioPrintRun(run: StudioPrintRun, syncedVia: SyncSource) {
   const supabase = getServiceRoleClient();
   const orderCode = parseOrderCode(run.filename);
-  let linkedOrder: { id: string; total: number; status: string } | null = null;
+  let linkedOrder: { id: string; total: number; status: string; extra_cost: number } | null = null;
   if (orderCode) {
     const { data, error } = await supabase
       .from("orders")
-      .select("id, total, status")
+      .select("id, total, status, extra_cost")
       .eq("order_code", orderCode)
       .maybeSingle();
     if (error) throw new Error(`Unable to match order ${orderCode}: ${error.message}`);
@@ -234,7 +234,7 @@ export async function upsertStudioPrintRun(run: StudioPrintRun, syncedVia: SyncS
 
   const { data: order, error: orderError } = await supabase
     .from("orders")
-    .select("id, total, status")
+    .select("id, total, status, extra_cost")
     .eq("id", orderId)
     .single();
   if (orderError) throw new Error(`Unable to load linked order: ${orderError.message}`);
@@ -245,9 +245,10 @@ export async function upsertStudioPrintRun(run: StudioPrintRun, syncedVia: SyncS
     .eq("order_id", orderId);
   if (runsError) throw new Error(`Unable to calculate order costs: ${runsError.message}`);
 
-  const actualCost = (runs ?? []).reduce((total, item) => {
+  const runCost = (runs ?? []).reduce((total, item) => {
     return total + (finiteNumber(item.filament_cost) ?? 0) + (finiteNumber(item.power_wear_cost) ?? 0);
   }, 0);
+  const actualCost = runCost + (finiteNumber(order.extra_cost) ?? 0);
   const update: { actual_cost: number; net_profit: number; status?: string } = {
     actual_cost: actualCost,
     net_profit: (finiteNumber(order.total) ?? 0) - actualCost,

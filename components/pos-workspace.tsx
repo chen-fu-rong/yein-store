@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link";
 import Image from "next/image";
 import { BrandLogo } from "@/components/brand-logo";
+import { PnlDashboard } from "@/components/pos/pnl-dashboard";
 import { supabase } from "@/lib/supabase/client";
 import { playOrderNotificationChime } from "@/lib/order-notifications";
 import {
@@ -32,6 +33,8 @@ type Order = {
   customer: string;
   fileName: string;
   price: number;
+  paidAmount: number;
+  balanceDue: number;
   actualCost: number;
   netProfit: number;
   status: OrderStatus;
@@ -80,6 +83,8 @@ type CartLine = {
   kind: "custom" | "product";
   productId?: string;
   image_url?: string | null;
+  extraCost?: number;
+  purgeGrams?: number;
 };
 
 type InventoryState = "loading" | "live" | "fallback";
@@ -160,6 +165,8 @@ function parseOrderBoard(value: unknown): Order[] {
             ? "Completed"
             : null;
     const total = numericValue(order.total);
+    const paidAmount = numericValue(order.paid_amount);
+    const balanceDue = numericValue(order.balance_due);
     const actualCost = numericValue(order.actual_cost);
     const netProfit = numericValue(order.net_profit);
     const items = Array.isArray(order.order_items) ? order.order_items : [];
@@ -170,6 +177,8 @@ function parseOrderBoard(value: unknown): Order[] {
       typeof order.order_code !== "string" ||
       typeof order.customer_name !== "string" ||
       total === null ||
+      paidAmount === null ||
+      balanceDue === null ||
       actualCost === null ||
       netProfit === null ||
       status === null
@@ -194,6 +203,8 @@ function parseOrderBoard(value: unknown): Order[] {
       customer: order.customer_name || "Walk-in customer",
       fileName: fileName || "Custom print",
       price: total,
+      paidAmount,
+      balanceDue,
       actualCost,
       netProfit,
       status,
@@ -343,6 +354,8 @@ function PricingCalculator({
   inventoryState,
   inventoryMessage,
   weight,
+  purgeGrams,
+  extraCost,
   hours,
   minutes,
   materialCost,
@@ -351,6 +364,8 @@ function PricingCalculator({
   finalPrice,
   onSpoolChange,
   onWeightChange,
+  onPurgeGramsChange,
+  onExtraCostChange,
   onHoursChange,
   onMinutesChange,
 }: {
@@ -359,6 +374,8 @@ function PricingCalculator({
   inventoryState: InventoryState;
   inventoryMessage: string;
   weight: string;
+  purgeGrams: string;
+  extraCost: string;
   hours: string;
   minutes: string;
   materialCost: number;
@@ -367,6 +384,8 @@ function PricingCalculator({
   finalPrice: number;
   onSpoolChange: (id: number) => void;
   onWeightChange: (value: string) => void;
+  onPurgeGramsChange: (value: string) => void;
+  onExtraCostChange: (value: string) => void;
   onHoursChange: (value: string) => void;
   onMinutesChange: (value: string) => void;
 }) {
@@ -449,7 +468,7 @@ function PricingCalculator({
         ) : null}
       </div>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-3">
+      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <NumberField
           id="filament-weight"
           label="Weight"
@@ -458,6 +477,24 @@ function PricingCalculator({
           onChange={onWeightChange}
           step="0.1"
           icon={<Boxes size={17} />}
+        />
+        <NumberField
+          id="purge-weight"
+          label="Purge / Flush"
+          unit="grams"
+          value={purgeGrams}
+          onChange={onPurgeGramsChange}
+          step="0.1"
+          icon={<Boxes size={17} />}
+        />
+        <NumberField
+          id="extra-parts-cost"
+          label="Extra Parts / Packaging"
+          unit="MMK"
+          value={extraCost}
+          onChange={onExtraCostChange}
+          step="1"
+          icon={<Wallet size={17} />}
         />
         <NumberField
           id="print-hours"
@@ -485,6 +522,10 @@ function PricingCalculator({
           <div className="flex items-center justify-between gap-3">
             <dt className="text-slate-500">Material cost</dt>
             <dd className="font-medium text-slate-800">{formatMMK(materialCost, 2)}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-slate-500">Extra parts / packaging</dt>
+            <dd className="font-medium text-slate-800">{formatMMK(Number(extraCost) || 0, 2)}</dd>
           </div>
           <div className="flex items-center justify-between gap-3">
             <dt className="text-slate-500">Electricity</dt>
@@ -591,10 +632,12 @@ function OrderCard({
   order,
   onAdvanceStatus,
   onArchive,
+  onCollectBalance,
 }: {
   order: Order;
   onAdvanceStatus: (orderId: string) => Promise<void>;
   onArchive: (orderId: string) => void;
+  onCollectBalance: (orderId: string, balanceDue: number) => Promise<void>;
 }) {
   const style = statusStyles[order.status];
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
@@ -640,6 +683,20 @@ function OrderCard({
         <span className="text-xs text-slate-400">Total</span>
         <span className="text-sm font-semibold text-slate-900">{formatMMK(order.price)}</span>
       </div>
+      {order.balanceDue > 0 ? (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+            Balance: {formatMMK(order.balanceDue)}
+          </span>
+          <button
+            type="button"
+            onClick={() => void onCollectBalance(order.id, order.balanceDue)}
+            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+          >
+            Collect Balance
+          </button>
+        </div>
+      ) : null}
       {order.actualCost > 0 ? (
         <div className="mt-2 space-y-1 text-xs">
           <p className="flex justify-between gap-2 text-slate-500">
@@ -677,11 +734,13 @@ function OrderBoard({
   orders,
   onAdvanceStatus,
   onArchive,
+  onCollectBalance,
   loading,
 }: {
   orders: Order[];
   onAdvanceStatus: (orderId: string) => Promise<void>;
   onArchive: (orderId: string) => void;
+  onCollectBalance: (orderId: string, balanceDue: number) => Promise<void>;
   loading: boolean;
 }) {
   const columns: { title: OrderStatus; icon: React.ReactNode }[] = [
@@ -739,6 +798,7 @@ function OrderBoard({
                       order={order}
                       onAdvanceStatus={onAdvanceStatus}
                       onArchive={onArchive}
+                      onCollectBalance={onCollectBalance}
                     />
                   ))
                 ) : (
@@ -797,9 +857,11 @@ export function POSWorkspace() {
   const [inventoryState, setInventoryState] = useState<InventoryState>("loading");
   const [inventoryMessage, setInventoryMessage] = useState("Connecting to Bambuddy.");
   const [weight, setWeight] = useState("120");
+  const [purgeGrams, setPurgeGrams] = useState("0");
+  const [extraCostInput, setExtraCostInput] = useState("0");
   const [hours, setHours] = useState("6");
   const [minutes, setMinutes] = useState("0");
-  const [activeView, setActiveView] = useState<"pos" | "inventory">("pos");
+  const [activeView, setActiveView] = useState<"pos" | "inventory" | "pnl">("pos");
   const [addTab, setAddTab] = useState<"custom" | "products">("custom");
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
@@ -809,6 +871,8 @@ export function POSWorkspace() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [discountInput, setDiscountInput] = useState("0");
+  const [paymentMode, setPaymentMode] = useState<"full" | "deposit" | "custom">("full");
+  const [customPaidAmount, setCustomPaidAmount] = useState("");
   const [documentType, setDocumentType] = useState<"QUOTATION" | "RECEIPT">("RECEIPT");
   const [orderError, setOrderError] = useState("");
   const [orderComplete, setOrderComplete] = useState(false);
@@ -1065,17 +1129,21 @@ export function POSWorkspace() {
   const numericHours = Number(hours);
   const numericMinutes = Number(minutes);
   const parsedWeight = Number.isFinite(numericWeight) ? Math.max(0, numericWeight) : 0;
+  const numericPurgeGrams = Number(purgeGrams);
+  const parsedPurgeGrams = Number.isFinite(numericPurgeGrams) ? Math.max(0, numericPurgeGrams) : 0;
+  const numericExtraCost = Number(extraCostInput);
+  const parsedExtraCost = Number.isFinite(numericExtraCost) ? Math.max(0, numericExtraCost) : 0;
   const parsedHours = Number.isFinite(numericHours) ? Math.max(0, numericHours) : 0;
   const parsedMinutes = Number.isFinite(numericMinutes) ? Math.max(0, numericMinutes) : 0;
   const totalTimeInHours = parsedHours + parsedMinutes / 60;
   const costPerGram = selectedSpool
     ? selectedSpool.priceMMK / selectedSpool.weightGrams
     : 0;
-  const materialCost = parsedWeight * costPerGram;
+  const materialCost = (parsedWeight + parsedPurgeGrams) * costPerGram;
   const electricityCost = totalTimeInHours * ELECTRICITY_PER_HOUR;
   const machineWearCost = totalTimeInHours * MACHINE_WEAR_PER_HOUR;
   const timeCost = electricityCost + machineWearCost;
-  const baseCost = materialCost + timeCost + SETUP_FEE;
+  const baseCost = materialCost + timeCost + SETUP_FEE + parsedExtraCost;
   const trueCost = baseCost * FAIL_RATE;
   const unroundedFinalPrice = trueCost * PROFIT_MARGIN;
   const finalPrice = Math.ceil(unroundedFinalPrice / 500) * 500;
@@ -1085,6 +1153,15 @@ export function POSWorkspace() {
   const discount = Number.isFinite(requestedDiscount) ? Math.max(0, requestedDiscount) : 0;
   const appliedDiscount = Math.min(discount, cartTotal);
   const netTotal = cartTotal - appliedDiscount;
+  const customPaidValue = customPaidAmount.trim() === "" ? 0 : Number(customPaidAmount);
+  const paidAmount = paymentMode === "full"
+    ? netTotal
+    : paymentMode === "deposit"
+      ? netTotal * 0.5
+      : Number.isFinite(customPaidValue)
+        ? customPaidValue
+        : 0;
+  const balanceDue = Math.max(0, netTotal - paidAmount);
   const filteredProducts = products.filter((product) =>
     product.name.toLowerCase().includes(productSearch.trim().toLowerCase()),
   );
@@ -1098,6 +1175,8 @@ export function POSWorkspace() {
         price: finalPrice,
         quantity: 1,
         kind: "custom",
+        extraCost: parsedExtraCost,
+        purgeGrams: parsedPurgeGrams,
       },
     ]);
     setOrderComplete(false);
@@ -1223,6 +1302,14 @@ export function POSWorkspace() {
       return;
     }
 
+    if (
+      paymentMode === "custom" &&
+      (!Number.isFinite(customPaidValue) || customPaidValue < 0 || customPaidValue > netTotal)
+    ) {
+      setOrderError("Custom paid amount must be between zero and the order total.");
+      return;
+    }
+
     if (documentType === "QUOTATION") {
       setOrderError("");
       setReceiptDate(new Date().toLocaleString());
@@ -1243,6 +1330,11 @@ export function POSWorkspace() {
         p_customer_phone: customerPhone.trim() || null,
         p_subtotal: cartTotal,
         p_discount: appliedDiscount,
+        p_paid_amount: paidAmount,
+        p_extra_cost: cart.reduce(
+          (total, item) => total + (item.extraCost ?? 0) * item.quantity,
+          0,
+        ),
         p_items: cart.map((item) => ({
           product_id: item.productId ?? null,
           name: item.name,
@@ -1289,6 +1381,8 @@ export function POSWorkspace() {
     setCustomerName("");
     setCustomerPhone("");
     setDiscountInput("0");
+    setPaymentMode("full");
+    setCustomPaidAmount("");
     setOrderError("");
     setOrderComplete(false);
     setReceiptDate("");
@@ -1331,6 +1425,26 @@ export function POSWorkspace() {
       await refreshOrderBoard();
     } catch (error) {
       setOrdersError(error instanceof Error ? error.message : "Unable to archive the order.");
+    }
+  }
+
+  async function collectOrderBalance(orderId: string, amount: number) {
+    if (!supabase) {
+      setOrdersError("Supabase is not configured. Payment could not be recorded.");
+      return;
+    }
+    try {
+      const { error } = await supabase.rpc("record_order_payment", {
+        p_order_id: orderId,
+        p_additional_payment: amount,
+      });
+      if (error) {
+        setOrdersError(error.message);
+        return;
+      }
+      await refreshOrderBoard();
+    } catch (error) {
+      setOrdersError(error instanceof Error ? error.message : "Unable to record the payment.");
     }
   }
 
@@ -1427,6 +1541,14 @@ export function POSWorkspace() {
           >
             Inventory Management
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveView("pnl")}
+            aria-pressed={activeView === "pnl"}
+            className={`shrink-0 rounded-xl px-4 py-3 text-sm font-semibold ${activeView === "pnl" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+          >
+            Profit &amp; Waste (P&amp;L)
+          </button>
         </div>
 
         {activeView === "pos" ? (
@@ -1460,6 +1582,8 @@ export function POSWorkspace() {
                       inventoryState={inventoryState}
                       inventoryMessage={inventoryMessage}
                       weight={weight}
+                      purgeGrams={purgeGrams}
+                      extraCost={extraCostInput}
                       hours={hours}
                       minutes={minutes}
                       materialCost={materialCost}
@@ -1468,6 +1592,8 @@ export function POSWorkspace() {
                       finalPrice={finalPrice}
                       onSpoolChange={setSelectedSpoolId}
                       onWeightChange={setWeight}
+                      onPurgeGramsChange={setPurgeGrams}
+                      onExtraCostChange={setExtraCostInput}
                       onHoursChange={setHours}
                       onMinutesChange={setMinutes}
                     />
@@ -1576,7 +1702,15 @@ export function POSWorkspace() {
                     <div key={item.id} className="flex items-center gap-3 rounded-xl border border-slate-100 p-3">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-slate-800">{item.name}</p>
-                        <p className="mt-1 text-xs text-slate-500">{formatMMK(item.price)} · {item.kind === "custom" ? "Custom print" : "Ready-made"}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {formatMMK(item.price)} · {item.kind === "custom" ? "Custom print" : "Ready-made"}
+                          {item.kind === "custom" && (item.extraCost ?? 0) > 0
+                            ? ` · Parts/packaging ${formatMMK(item.extraCost ?? 0)}`
+                            : ""}
+                          {item.kind === "custom" && (item.purgeGrams ?? 0) > 0
+                            ? ` · Purge ${item.purgeGrams}g`
+                            : ""}
+                        </p>
                       </div>
                       <div className="flex items-center gap-2">
                         <button type="button" aria-label={`Decrease ${item.name} quantity`} disabled={orderComplete} onClick={() => updateQuantity(item, item.quantity - 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-50">−</button>
@@ -1624,6 +1758,39 @@ export function POSWorkspace() {
                   />
                 </label>
 
+                <div className="mt-4">
+                  <label htmlFor="payment-mode" className="block text-sm font-medium text-slate-700">
+                    Payment Mode
+                  </label>
+                  <select
+                    id="payment-mode"
+                    value={paymentMode}
+                    disabled={orderComplete}
+                    onChange={(event) => setPaymentMode(event.target.value as "full" | "deposit" | "custom")}
+                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm disabled:bg-slate-50"
+                  >
+                    <option value="full">Full Payment</option>
+                    <option value="deposit">50% Deposit</option>
+                    <option value="custom">Custom Amount</option>
+                  </select>
+                </div>
+                {paymentMode === "custom" ? (
+                  <label className="mt-3 block text-sm font-medium text-slate-700">
+                    Paid Amount (MMK)
+                    <input
+                      type="number"
+                      min="0"
+                      max={netTotal}
+                      step="1"
+                      inputMode="numeric"
+                      value={customPaidAmount}
+                      disabled={orderComplete}
+                      onChange={(event) => setCustomPaidAmount(event.target.value)}
+                      className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
+                    />
+                  </label>
+                ) : null}
+
                 <div className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-sm">
                   <div className="flex items-center justify-between text-slate-500">
                     <span>Subtotal</span>
@@ -1636,6 +1803,14 @@ export function POSWorkspace() {
                   <div className="flex items-center justify-between pt-1 font-semibold text-slate-950">
                     <span>Net total</span>
                     <span className="text-lg">{formatMMK(netTotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Paid</span>
+                    <span>{formatMMK(paidAmount)}</span>
+                  </div>
+                  <div className="flex items-center justify-between font-semibold text-amber-800">
+                    <span>Balance Due</span>
+                    <span>{formatMMK(balanceDue)}</span>
                   </div>
                 </div>
                 {orderError ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{orderError}</p> : null}
@@ -1656,6 +1831,7 @@ export function POSWorkspace() {
               orders={orders}
               onAdvanceStatus={advanceOrderStatus}
               onArchive={archiveOrder}
+              onCollectBalance={collectOrderBalance}
               loading={ordersLoading}
             />
             <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
@@ -1719,7 +1895,7 @@ export function POSWorkspace() {
               )}
             </section>
           </>
-        ) : (
+        ) : activeView === "inventory" ? (
           <section className="grid items-start gap-5 lg:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)] print:hidden">
             <form onSubmit={handleCreateProduct} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <SectionHeading eyebrow="No-code catalog" title="Add new product" description="Publish a ready-made item without changing application code." />
@@ -1788,6 +1964,8 @@ export function POSWorkspace() {
               {inventoryMessageText ? <p role="status" className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{inventoryMessageText}</p> : null}
             </section>
           </section>
+        ) : (
+          <PnlDashboard />
         )}
 
         <section className="hidden print:block">
@@ -1818,6 +1996,18 @@ export function POSWorkspace() {
                   <td colSpan={3} className="py-3 text-right font-bold">NET TOTAL</td>
                   <td className="py-3 text-right font-bold">{formatMMK(netTotal)}</td>
                 </tr>
+                {documentType === "RECEIPT" ? (
+                  <>
+                    <tr>
+                      <td colSpan={3} className="py-1 text-right">Paid</td>
+                      <td className="py-1 text-right">{formatMMK(paidAmount)}</td>
+                    </tr>
+                    <tr>
+                      <td colSpan={3} className="py-1 text-right">Balance Due</td>
+                      <td className="py-1 text-right">{formatMMK(balanceDue)}</td>
+                    </tr>
+                  </>
+                ) : null}
               </tfoot>
             </table>
             <p className="mt-8 text-center text-xs">Thank you for choosing Yein Store.</p>
