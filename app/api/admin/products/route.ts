@@ -104,17 +104,49 @@ export async function PATCH(request: Request) {
   if (
     !isRecord(body) ||
     typeof body.id !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.id) ||
-    typeof body.stock !== "number" ||
-    !Number.isInteger(body.stock) ||
-    body.stock < 0
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.id)
   ) {
-    return Response.json({ error: "Provide a valid product ID and non-negative whole-number stock." }, { status: 400 });
+    return Response.json({ error: "Provide a valid product ID." }, { status: 400 });
+  }
+
+  const updates: Partial<ProductInput> = {};
+  if ("name" in body) {
+    if (typeof body.name !== "string" || !body.name.trim()) {
+      return Response.json({ error: "Product name must not be empty." }, { status: 400 });
+    }
+    updates.name = body.name.trim();
+  }
+  if ("description" in body) {
+    if (typeof body.description !== "string") {
+      return Response.json({ error: "Product description must be text." }, { status: 400 });
+    }
+    updates.description = body.description.trim();
+  }
+  if ("price" in body) {
+    if (typeof body.price !== "number" || !Number.isFinite(body.price) || body.price < 0) {
+      return Response.json({ error: "Product price must be a non-negative number." }, { status: 400 });
+    }
+    updates.price = body.price;
+  }
+  if ("stock" in body) {
+    if (typeof body.stock !== "number" || !Number.isInteger(body.stock) || body.stock < 0) {
+      return Response.json({ error: "Product stock must be a non-negative whole number." }, { status: 400 });
+    }
+    updates.stock = body.stock;
+  }
+  if ("image_url" in body) {
+    if (!validImageUrl(body.image_url)) {
+      return Response.json({ error: "Product image must be an HTTPS URL hosted on res.cloudinary.com." }, { status: 400 });
+    }
+    updates.image_url = body.image_url;
+  }
+  if (Object.keys(updates).length === 0) {
+    return Response.json({ error: "Provide at least one product field to update." }, { status: 400 });
   }
 
   const { data, error: updateError } = await supabase
     .from("products")
-    .update({ stock: body.stock })
+    .update(updates)
     .eq("id", body.id)
     .select("id, name, description, price, stock, image_url")
     .maybeSingle();

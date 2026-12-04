@@ -1004,6 +1004,15 @@ export function POSWorkspace() {
     stock: "",
     image_url: "",
   });
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [productEditError, setProductEditError] = useState("");
+  const [productEditForm, setProductEditForm] = useState({
+    name: "",
+    description: "",
+    price: "",
+    stock: "",
+    image_url: "",
+  });
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState("");
@@ -1467,6 +1476,54 @@ export function POSWorkspace() {
       setProducts((current) => current.map((item) => (item.id === product.id ? updatedProduct : item)));
     } catch (error) {
       setInventoryMessageText(error instanceof Error ? error.message : "Unable to update stock.");
+    } finally {
+      setBusyProductId(null);
+    }
+  }
+
+  function openProductEdit(product: Product) {
+    setProductEditError("");
+    setEditingProduct(product);
+    setProductEditForm({
+      name: product.name,
+      description: product.description ?? "",
+      price: String(product.price),
+      stock: String(product.stock),
+      image_url: product.image_url ?? "",
+    });
+  }
+
+  async function saveProductEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingProduct) return;
+    setBusyProductId(editingProduct.id);
+    setInventoryMessageText("");
+    try {
+      const response = await fetch("/api/admin/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingProduct.id,
+          ...productEditForm,
+          price: Number(productEditForm.price),
+          stock: Number(productEditForm.stock),
+        }),
+      });
+      const result = await readApiResponse(response);
+      const updatedProduct =
+        result && typeof result === "object" && "product" in result ? result.product : null;
+      if (!isProduct(updatedProduct)) {
+        throw new Error("The inventory endpoint returned an unexpected product.");
+      }
+      setProducts((current) =>
+        current
+          .map((item) => (item.id === updatedProduct.id ? updatedProduct : item))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setEditingProduct(null);
+      setInventoryMessageText("Product updated.");
+    } catch (error) {
+      setProductEditError(error instanceof Error ? error.message : "Unable to update the product.");
     } finally {
       setBusyProductId(null);
     }
@@ -2129,7 +2186,7 @@ export function POSWorkspace() {
                 )}
               </section>
 
-              <section className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100vh-5rem)]">
+              <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:sticky lg:top-[4.5rem]">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Current ticket</p>
@@ -2141,8 +2198,7 @@ export function POSWorkspace() {
                   </div>
                 </div>
 
-                <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
-                <div className="max-h-56 space-y-2 overflow-y-auto lg:max-h-64">
+                <div className="mt-4 max-h-56 space-y-2 overflow-y-auto">
                   {cart.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-slate-300 px-3 py-8 text-center text-sm text-slate-500">Your order cart is empty.</p>
                   ) : cart.map((item) => (
@@ -2196,7 +2252,7 @@ export function POSWorkspace() {
                         onClick={() => setOrderSource(source.value)}
                         className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                           orderSource === source.value
-                            ? "border-violet-600 bg-violet-600 text-white"
+                            ? "border-slate-900 bg-slate-900 text-white"
                             : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                         } disabled:opacity-60`}
                       >
@@ -2259,24 +2315,33 @@ export function POSWorkspace() {
                   </label>
                 </div>
 
-                <div className="mt-4">
-                  <label htmlFor="payment-mode" className="block text-sm font-medium text-slate-700">
-                    Payment Mode
-                  </label>
-                  <select
-                    id="payment-mode"
-                    value={paymentMode}
-                    disabled={orderComplete}
-                    onChange={(event) => setPaymentMode(event.target.value as "full" | "deposit" | "custom")}
-                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm disabled:bg-slate-50"
-                  >
-                    <option value="full">Full Payment</option>
-                    <option value="deposit">50% Deposit</option>
-                    <option value="custom">Custom Amount</option>
-                  </select>
-                </div>
+                <fieldset className="mt-3">
+                  <legend className="text-xs font-semibold text-slate-700">Payment Mode</legend>
+                  <div className="mt-1.5 flex flex-wrap gap-2">
+                    {([
+                      { value: "full", label: "Full" },
+                      { value: "deposit", label: "50% Deposit" },
+                      { value: "custom", label: "Custom" },
+                    ] as const).map((mode) => (
+                      <button
+                        key={mode.value}
+                        type="button"
+                        aria-pressed={paymentMode === mode.value}
+                        disabled={orderComplete}
+                        onClick={() => setPaymentMode(mode.value)}
+                        className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                          paymentMode === mode.value
+                            ? "border-slate-900 bg-slate-900 text-white"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        } disabled:opacity-60`}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
                 {paymentMode === "custom" ? (
-                  <label className="mt-3 block text-sm font-medium text-slate-700">
+                  <label className="mt-2 block text-xs font-semibold text-slate-700">
                     Paid Amount (MMK)
                     <input
                       type="number"
@@ -2287,7 +2352,7 @@ export function POSWorkspace() {
                       value={customPaidAmount}
                       disabled={orderComplete}
                       onChange={(event) => setCustomPaidAmount(event.target.value)}
-                      className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
+                      className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
                     />
                   </label>
                 ) : null}
@@ -2362,7 +2427,6 @@ export function POSWorkspace() {
                     {shareStatus ? <p role="status" className="mt-2 text-xs text-emerald-800">{shareStatus}</p> : null}
                   </section>
                 ) : null}
-                </div>
                 <div className="mt-4 grid shrink-0 gap-2">
                   <button type="button" onClick={completeOrder} disabled={orderBusy || orderComplete || cart.length === 0} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300">
                     <Printer size={17} />{orderBusy ? "Saving receipt…" : orderComplete ? documentType === "QUOTATION" ? "Quotation prepared" : "Order saved" : documentType === "QUOTATION" ? "Print Quotation" : "Complete Order"}
@@ -2526,7 +2590,9 @@ export function POSWorkspace() {
             <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <SectionHeading eyebrow="Live stock" title="Current inventory" description="Update quantity or remove an item from the storefront." />
-                <span className="text-sm text-slate-500">{products.length} products</span>
+                <span className="text-sm text-slate-500">
+                  {products.length} {products.length === 1 ? "product" : "products"}
+                </span>
               </div>
               {productsError ? <p role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{productsError}</p> : null}
               {productsLoading ? <p className="py-8 text-center text-sm text-slate-500">Loading inventory…</p> : products.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No products in inventory yet.</p> : (
@@ -2556,7 +2622,10 @@ export function POSWorkspace() {
                             </div>
                           </td>
                           <td className="py-3">
-                            <button type="button" disabled={busyProductId === product.id} onClick={() => void deleteProduct(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Delete</button>
+                            <div className="flex items-center gap-1">
+                              <button type="button" disabled={busyProductId === product.id} onClick={() => openProductEdit(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">Edit</button>
+                              <button type="button" disabled={busyProductId === product.id} onClick={() => void deleteProduct(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Delete</button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -2571,6 +2640,49 @@ export function POSWorkspace() {
         ) : (
           <PnlDashboard />
         )}
+
+        {editingProduct ? (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Edit ${editingProduct.name}`}>
+            <form onSubmit={saveProductEdit} className="max-h-[calc(100vh-2rem)] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Inventory</p>
+                  <h2 className="mt-1 text-lg font-bold text-slate-950">Edit product</h2>
+                </div>
+                <button type="button" onClick={() => setEditingProduct(null)} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">Close</button>
+              </div>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-700 sm:col-span-2">
+                  Item name
+                  <input required maxLength={120} value={productEditForm.name} onChange={(event) => setProductEditForm((form) => ({ ...form, name: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700 sm:col-span-2">
+                  Description
+                  <textarea required rows={3} value={productEditForm.description} onChange={(event) => setProductEditForm((form) => ({ ...form, description: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-slate-200 p-3 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Price (MMK)
+                  <input required type="number" min="0" step="1" value={productEditForm.price} onChange={(event) => setProductEditForm((form) => ({ ...form, price: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Stock
+                  <input required type="number" min="0" step="1" value={productEditForm.stock} onChange={(event) => setProductEditForm((form) => ({ ...form, stock: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700 sm:col-span-2">
+                  Cloudinary image URL
+                  <input required type="url" pattern="https://res\.cloudinary\.com/.+" value={productEditForm.image_url} onChange={(event) => setProductEditForm((form) => ({ ...form, image_url: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+                </label>
+              </div>
+              {productEditError ? <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{productEditError}</p> : null}
+              <div className="mt-5 flex justify-end gap-2">
+                <button type="button" onClick={() => setEditingProduct(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
+                <button type="submit" disabled={busyProductId === editingProduct.id} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
+                  {busyProductId === editingProduct.id ? "Saving…" : "Save changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : null}
 
         {editingOrder ? (
           <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Edit ${editingOrder.orderCode}`}>
