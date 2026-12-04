@@ -16,8 +16,12 @@ type ReceiptOrder = {
   customer_phone: string;
   customer_address: string;
   payment_status: string;
+  order_source: string;
   status: string;
   total: number;
+  discount_amount: number;
+  paid_amount: number;
+  balance_due: number;
   order_items: ReceiptItem[];
 };
 
@@ -36,9 +40,16 @@ function isReceiptOrder(value: unknown): value is ReceiptOrder {
     typeof order.customer_phone === "string" &&
     typeof order.customer_address === "string" &&
     typeof order.payment_status === "string" &&
+    typeof order.order_source === "string" &&
     typeof order.status === "string" &&
     typeof order.total === "number" &&
     Number.isFinite(order.total) &&
+    typeof order.discount_amount === "number" &&
+    Number.isFinite(order.discount_amount) &&
+    typeof order.paid_amount === "number" &&
+    Number.isFinite(order.paid_amount) &&
+    typeof order.balance_due === "number" &&
+    Number.isFinite(order.balance_due) &&
     Array.isArray(order.order_items) &&
     order.order_items.every(
       (item) =>
@@ -54,6 +65,18 @@ function isReceiptOrder(value: unknown): value is ReceiptOrder {
         Number.isFinite(item.unit_price),
     )
   );
+}
+
+function getOrderSourceLabel(source: string) {
+  const labels: Record<string, string> = {
+    website: "Website",
+    tiktok: "TikTok",
+    telegram: "Telegram",
+    viber: "Viber",
+    messenger: "Messenger",
+    walk_in: "Walk-in",
+  };
+  return labels[source] ?? "Website";
 }
 
 export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">) {
@@ -119,7 +142,14 @@ export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">
                 isVerified ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
               }`}
             >
-              {isVerified ? "Verified / Paid" : "Pending Verification"}
+              {isVerified
+                ? "Verified / Paid"
+                : order.payment_status === "deposit_paid"
+                  ? "Deposit Paid"
+                  : "Pending Verification"}
+            </span>
+            <span className="w-fit rounded-full bg-violet-100 px-3 py-1.5 text-xs font-bold text-violet-800">
+              {getOrderSourceLabel(order.order_source)}
             </span>
             <span className="w-fit rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">
               {fulfillmentStatus}
@@ -176,9 +206,25 @@ export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">
               </tbody>
             </table>
           </div>
-          <div className="ml-auto mt-5 flex max-w-sm justify-between border-t-2 border-slate-900 pt-4 text-lg font-bold text-slate-950">
-            <span>Grand Total</span>
-            <span>{formatMMK(order.total)}</span>
+          <div className="ml-auto mt-5 max-w-sm space-y-2 border-t-2 border-slate-900 pt-4 text-sm">
+            {order.discount_amount > 0 ? (
+              <div className="flex justify-between gap-4 text-slate-600">
+                <span>Discount</span>
+                <span>−{formatMMK(order.discount_amount)}</span>
+              </div>
+            ) : null}
+            <div className="flex justify-between gap-4 text-lg font-bold text-slate-950">
+              <span>Grand Total</span>
+              <span>{formatMMK(order.total)}</span>
+            </div>
+            <div className="flex justify-between gap-4 text-slate-700">
+              <span>Paid</span>
+              <span>{formatMMK(order.paid_amount)}</span>
+            </div>
+            <div className="flex justify-between gap-4 font-semibold text-amber-800">
+              <span>Balance Due</span>
+              <span>{formatMMK(order.balance_due)}</span>
+            </div>
           </div>
         </section>
 

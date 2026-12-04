@@ -17,6 +17,13 @@ type RecentOrder = {
   created_at: string;
 };
 
+type SourceSummary = {
+  source: string;
+  order_count: number;
+  revenue: number;
+  net_profit: number;
+};
+
 type PnlSummary = {
   total_revenue: number;
   total_collected: number;
@@ -30,6 +37,7 @@ type PnlSummary = {
   completed_runs: number;
   failed_runs: number;
   recent_orders: RecentOrder[];
+  by_source: SourceSummary[];
 };
 
 const periodOptions: { label: string; value: Period }[] = [
@@ -48,7 +56,7 @@ function finiteNumber(value: unknown) {
 }
 
 function parseSummary(value: unknown): PnlSummary | null {
-  if (!isRecord(value) || !Array.isArray(value.recent_orders)) return null;
+  if (!isRecord(value) || !Array.isArray(value.recent_orders) || !Array.isArray(value.by_source)) return null;
   const numberFields = [
     "total_revenue",
     "total_collected",
@@ -99,6 +107,28 @@ function parseSummary(value: unknown): PnlSummary | null {
     });
   }
 
+  const sourceSummaries: SourceSummary[] = [];
+  for (const entry of value.by_source) {
+    if (!isRecord(entry)) return null;
+    const orderCount = finiteNumber(entry.order_count);
+    const revenue = finiteNumber(entry.revenue);
+    const netProfit = finiteNumber(entry.net_profit);
+    if (
+      typeof entry.source !== "string" ||
+      orderCount === null ||
+      revenue === null ||
+      netProfit === null
+    ) {
+      return null;
+    }
+    sourceSummaries.push({
+      source: entry.source,
+      order_count: orderCount,
+      revenue,
+      net_profit: netProfit,
+    });
+  }
+
   return {
     total_revenue: numbers[0] ?? 0,
     total_collected: numbers[1] ?? 0,
@@ -112,8 +142,18 @@ function parseSummary(value: unknown): PnlSummary | null {
     completed_runs: numbers[9] ?? 0,
     failed_runs: numbers[10] ?? 0,
     recent_orders: recentOrders,
+    by_source: sourceSummaries,
   };
 }
+
+const salesChannels: { source: string; label: string }[] = [
+  { source: "tiktok", label: "TikTok" },
+  { source: "telegram", label: "Telegram" },
+  { source: "viber", label: "Viber" },
+  { source: "messenger", label: "Messenger" },
+  { source: "website", label: "Website" },
+  { source: "walk_in", label: "Walk-in" },
+];
 
 function formatMMK(value: number) {
   return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value)} MMK`;
@@ -239,6 +279,40 @@ export function PnlDashboard() {
               color={summary.net_profit >= 0 ? "text-emerald-700" : "text-rose-700"}
             />
           </div>
+
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-100 px-5 py-4">
+              <h3 className="text-sm font-semibold text-slate-900">Sales by Channel</h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[620px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3">Platform</th>
+                    <th className="px-5 py-3 text-right">Orders</th>
+                    <th className="px-5 py-3 text-right">Revenue</th>
+                    <th className="px-5 py-3 text-right">Net Profit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {salesChannels.map((channel) => {
+                    const row = summary.by_source.find((item) => item.source === channel.source);
+                    const profit = row?.net_profit ?? 0;
+                    return (
+                      <tr key={channel.source}>
+                        <td className="px-5 py-3 font-medium text-slate-800">{channel.label}</td>
+                        <td className="px-5 py-3 text-right text-slate-600">{row?.order_count ?? 0}</td>
+                        <td className="whitespace-nowrap px-5 py-3 text-right">{formatMMK(row?.revenue ?? 0)}</td>
+                        <td className={`whitespace-nowrap px-5 py-3 text-right font-semibold ${profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                          {formatMMK(profit)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-100 px-5 py-4">

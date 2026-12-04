@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 type OrderStatus = "Queued" | "Printing" | "Completed";
+type OrderSource = "tiktok" | "telegram" | "viber" | "messenger" | "walk_in" | "website";
 
 type Order = {
   id: string;
@@ -38,6 +39,8 @@ type Order = {
   actualCost: number;
   netProfit: number;
   status: OrderStatus;
+  source: OrderSource;
+  customerHandle: string;
 };
 
 type Spool = {
@@ -80,11 +83,12 @@ type CartLine = {
   name: string;
   price: number;
   quantity: number;
-  kind: "custom" | "product";
+  kind: "custom" | "product" | "manual";
   productId?: string;
   image_url?: string | null;
   extraCost?: number;
   purgeGrams?: number;
+  needs3DPrinting?: boolean;
 };
 
 type InventoryState = "loading" | "live" | "fallback";
@@ -98,6 +102,17 @@ const MACHINE_WEAR_PER_HOUR = 300;
 const SETUP_FEE = 1000;
 const FAIL_RATE = 1.1;
 const PROFIT_MARGIN = 2;
+const ORDER_SOURCES: { value: OrderSource; label: string }[] = [
+  { value: "tiktok", label: "TikTok" },
+  { value: "telegram", label: "Telegram" },
+  { value: "viber", label: "Viber" },
+  { value: "messenger", label: "Messenger" },
+  { value: "walk_in", label: "Walk-in" },
+];
+
+function getOrderSourceLabel(source: OrderSource) {
+  return source === "walk_in" ? "Walk-in" : source.charAt(0).toUpperCase() + source.slice(1);
+}
 
 const statusStyles: Record<OrderStatus, { dot: string; badge: string }> = {
   Queued: {
@@ -134,7 +149,7 @@ function getOrderWorkflowError(error: unknown, fallback: string) {
     code === "PGRST202" ||
     /function .*?create_pos_order.*?(not found|schema cache)/i.test(message)
   ) {
-    return "Run supabase/migrations/202610140002_store_checkout_receipts.sql and 202610140003_bambuddy_spoolman_sync.sql in Supabase to enable the POS order board.";
+    return "Apply the latest POS migrations, including 202610140004_pnl_deposit_extra_costs.sql and 202610140005_manual_platform_orders.sql, in Supabase.";
   }
   if (message.includes("INSUFFICIENT_STOCK")) {
     return "One or more products no longer have enough stock. Refresh inventory and review the cart.";
@@ -169,6 +184,11 @@ function parseOrderBoard(value: unknown): Order[] {
     const balanceDue = numericValue(order.balance_due);
     const actualCost = numericValue(order.actual_cost);
     const netProfit = numericValue(order.net_profit);
+    const source = ORDER_SOURCES.some((option) => option.value === order.order_source)
+      ? order.order_source as OrderSource
+      : order.order_source === "website"
+        ? "website"
+        : "walk_in";
     const items = Array.isArray(order.order_items) ? order.order_items : [];
 
     if (
@@ -208,6 +228,8 @@ function parseOrderBoard(value: unknown): Order[] {
       actualCost,
       netProfit,
       status,
+      source,
+      customerHandle: typeof order.customer_handle === "string" ? order.customer_handle : "",
     };
   });
 }
@@ -660,6 +682,14 @@ function OrderCard({
           {order.status}
         </span>
       </div>
+      <div className="mt-2">
+        <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200">
+          {getOrderSourceLabel(order.source)}
+        </span>
+        {order.customerHandle ? (
+          <span className="ml-2 text-[11px] text-slate-500">{order.customerHandle}</span>
+        ) : null}
+      </div>
       <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-violet-50 px-3 py-2">
         <span className="font-mono text-sm font-bold tracking-wide text-violet-900">{order.orderCode}</span>
         <button
@@ -862,7 +892,7 @@ export function POSWorkspace() {
   const [hours, setHours] = useState("6");
   const [minutes, setMinutes] = useState("0");
   const [activeView, setActiveView] = useState<"pos" | "inventory" | "pnl">("pos");
-  const [addTab, setAddTab] = useState<"custom" | "products">("custom");
+  const [addTab, setAddTab] = useState<"custom" | "products" | "manual">("custom");
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productSearch, setProductSearch] = useState("");
@@ -870,6 +900,14 @@ export function POSWorkspace() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [customerAddress, setCustomerAddress] = useState("");
+  const [customerHandle, setCustomerHandle] = useState("");
+  const [orderSource, setOrderSource] = useState<OrderSource>("walk_in");
+  const [manualItemName, setManualItemName] = useState("");
+  const [manualItemPrice, setManualItemPrice] = useState("");
+  const [manualItemExtraCost, setManualItemExtraCost] = useState("0");
+  const [manualItemQuantity, setManualItemQuantity] = useState("1");
+  const [manualItemNeedsPrinting, setManualItemNeedsPrinting] = useState(false);
   const [discountInput, setDiscountInput] = useState("0");
   const [paymentMode, setPaymentMode] = useState<"full" | "deposit" | "custom">("full");
   const [customPaidAmount, setCustomPaidAmount] = useState("");
@@ -878,6 +916,8 @@ export function POSWorkspace() {
   const [orderComplete, setOrderComplete] = useState(false);
   const [orderBusy, setOrderBusy] = useState(false);
   const [receiptDate, setReceiptDate] = useState("");
+  const [createdOrder, setCreatedOrder] = useState<{ id: string; code: string } | null>(null);
+  const [shareStatus, setShareStatus] = useState("");
   const [inventoryMessageText, setInventoryMessageText] = useState("");
   const [productBusy, setProductBusy] = useState(false);
   const [busyProductId, setBusyProductId] = useState<string | null>(null);
@@ -1177,9 +1217,53 @@ export function POSWorkspace() {
         kind: "custom",
         extraCost: parsedExtraCost,
         purgeGrams: parsedPurgeGrams,
+        needs3DPrinting: true,
       },
     ]);
     setOrderComplete(false);
+    setCreatedOrder(null);
+    setShareStatus("");
+    setOrderError("");
+  }
+
+  function addManualItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const price = Number(manualItemPrice);
+    const extraCostValue = Number(manualItemExtraCost);
+    const quantity = Number(manualItemQuantity);
+    if (
+      !manualItemName.trim() ||
+      !Number.isFinite(price) ||
+      price < 0 ||
+      !Number.isFinite(extraCostValue) ||
+      extraCostValue < 0 ||
+      !Number.isInteger(quantity) ||
+      quantity < 1
+    ) {
+      setOrderError("Enter a valid item name, non-negative price and extra cost, and a whole-number quantity.");
+      return;
+    }
+
+    setCart((current) => [
+      ...current,
+      {
+        id: `manual-${Date.now()}-${current.length}`,
+        name: manualItemName.trim(),
+        price,
+        quantity,
+        kind: "manual",
+        extraCost: extraCostValue,
+        needs3DPrinting: manualItemNeedsPrinting,
+      },
+    ]);
+    setManualItemName("");
+    setManualItemPrice("");
+    setManualItemExtraCost("0");
+    setManualItemQuantity("1");
+    setManualItemNeedsPrinting(false);
+    setOrderComplete(false);
+    setCreatedOrder(null);
+    setShareStatus("");
     setOrderError("");
   }
 
@@ -1202,10 +1286,13 @@ export function POSWorkspace() {
           quantity: 1,
           kind: "product",
           image_url: product.image_url,
+          needs3DPrinting: false,
         },
       ];
     });
     setOrderComplete(false);
+    setCreatedOrder(null);
+    setShareStatus("");
     setOrderError("");
   }
 
@@ -1219,6 +1306,8 @@ export function POSWorkspace() {
       return current.map((item) => (item.id === line.id ? { ...item, quantity } : item));
     });
     setOrderComplete(false);
+    setCreatedOrder(null);
+    setShareStatus("");
     setOrderError("");
   }
 
@@ -1335,11 +1424,15 @@ export function POSWorkspace() {
           (total, item) => total + (item.extraCost ?? 0) * item.quantity,
           0,
         ),
+        p_order_source: orderSource,
+        p_customer_address: customerAddress.trim() || null,
+        p_customer_handle: customerHandle.trim() || null,
         p_items: cart.map((item) => ({
           product_id: item.productId ?? null,
           name: item.name,
           quantity: item.quantity,
           unit_price: item.price,
+          needs_3d_printing: item.needs3DPrinting === true,
         })),
       });
       if (error) throw error;
@@ -1349,7 +1442,9 @@ export function POSWorkspace() {
         !("id" in data) ||
         typeof data.id !== "string" ||
         !("order_number" in data) ||
-        typeof data.order_number !== "string"
+        typeof data.order_number !== "string" ||
+        !("order_code" in data) ||
+        typeof data.order_code !== "string"
       ) {
         throw new Error("The order was saved but Supabase returned an invalid order record.");
       }
@@ -1366,9 +1461,10 @@ export function POSWorkspace() {
         }),
       );
       setReceiptDate(new Date().toLocaleString());
+      setCreatedOrder({ id: data.id, code: data.order_code });
+      setShareStatus("");
       setOrderComplete(true);
       await refreshOrderBoard();
-      window.requestAnimationFrame(() => window.print());
     } catch (error) {
       setOrderError(getOrderWorkflowError(error, "Unable to save this order."));
     } finally {
@@ -1380,12 +1476,17 @@ export function POSWorkspace() {
     setCart([]);
     setCustomerName("");
     setCustomerPhone("");
+    setCustomerAddress("");
+    setCustomerHandle("");
+    setOrderSource("walk_in");
     setDiscountInput("0");
     setPaymentMode("full");
     setCustomPaidAmount("");
     setOrderError("");
     setOrderComplete(false);
     setReceiptDate("");
+    setCreatedOrder(null);
+    setShareStatus("");
   }
 
   async function advanceOrderStatus(orderId: string) {
@@ -1445,6 +1546,34 @@ export function POSWorkspace() {
       await refreshOrderBoard();
     } catch (error) {
       setOrdersError(error instanceof Error ? error.message : "Unable to record the payment.");
+    }
+  }
+
+  async function copyVoucherLink() {
+    if (!createdOrder) return;
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/receipt/${createdOrder.id}`);
+      setShareStatus("E-Voucher link copied.");
+    } catch {
+      setShareStatus("Could not access the clipboard. Copy the E-Voucher link from the browser address bar.");
+    }
+  }
+
+  async function copyCustomerMessage() {
+    if (!createdOrder) return;
+    const receiptUrl = `${window.location.origin}/receipt/${createdOrder.id}`;
+    const message = [
+      `မင်္ဂလာပါ ${customerName.trim()}၊`,
+      `သင့်အော်ဒါ ${createdOrder.code} ကို လက်ခံရရှိပါပြီ။`,
+      `စုစုပေါင်း ${formatMMK(netTotal)}၊ ပေးချေပြီး ${formatMMK(paidAmount)}၊ ကျန်ငွေ ${formatMMK(balanceDue)} ဖြစ်ပါတယ်။`,
+      `E-Voucher: ${receiptUrl}`,
+      "ကျေးဇူးတင်ပါတယ်။",
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(message);
+      setShareStatus("Burmese customer message copied.");
+    } catch {
+      setShareStatus("Could not access the clipboard. Please copy the message manually.");
     }
   }
 
@@ -1555,12 +1684,12 @@ export function POSWorkspace() {
           <>
             <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)] print:hidden">
               <section className="min-w-0">
-                <div className="mb-4 flex gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+                <div className="mb-4 flex gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
                   <button
                     type="button"
                     onClick={() => setAddTab("custom")}
                     aria-pressed={addTab === "custom"}
-                    className={`flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold ${addTab === "custom" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                    className={`shrink-0 rounded-xl px-3 py-2.5 text-sm font-semibold ${addTab === "custom" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
                   >
                     Custom 3D Print
                   </button>
@@ -1568,9 +1697,17 @@ export function POSWorkspace() {
                     type="button"
                     onClick={() => setAddTab("products")}
                     aria-pressed={addTab === "products"}
-                    className={`flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold ${addTab === "products" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                    className={`shrink-0 rounded-xl px-3 py-2.5 text-sm font-semibold ${addTab === "products" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
                   >
                     Ready-made Stock
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAddTab("manual")}
+                    aria-pressed={addTab === "manual"}
+                    className={`shrink-0 rounded-xl px-3 py-2.5 text-sm font-semibold ${addTab === "manual" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                  >
+                    Manual Item
                   </button>
                 </div>
 
@@ -1603,7 +1740,7 @@ export function POSWorkspace() {
                       onAddCustomPrint={addCustomPrint}
                     />
                   </div>
-                ) : (
+                ) : addTab === "products" ? (
                   <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                     <div className="mb-4">
                       <SectionHeading
@@ -1686,6 +1823,88 @@ export function POSWorkspace() {
                       </div>
                     )}
                   </section>
+                ) : (
+                  <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                    <SectionHeading
+                      eyebrow="Quick entry"
+                      title="Add a manual item"
+                      description="Enter a negotiated item or service without adding it to the catalog."
+                    />
+                    <form onSubmit={addManualItem} className="mt-5 space-y-4">
+                      <label className="block text-sm font-medium text-slate-700">
+                        Item Name
+                        <input
+                          required
+                          maxLength={160}
+                          value={manualItemName}
+                          disabled={orderComplete}
+                          onChange={(event) => setManualItemName(event.target.value)}
+                          placeholder="e.g. LED keychain kit"
+                          className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
+                        />
+                      </label>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <label className="block text-sm font-medium text-slate-700">
+                          Negotiated Price (MMK)
+                          <input
+                            required
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={manualItemPrice}
+                            disabled={orderComplete}
+                            onChange={(event) => setManualItemPrice(event.target.value)}
+                            className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
+                          />
+                        </label>
+                        <label className="block text-sm font-medium text-slate-700">
+                          Extra Cost (MMK)
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={manualItemExtraCost}
+                            disabled={orderComplete}
+                            onChange={(event) => setManualItemExtraCost(event.target.value)}
+                            className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
+                          />
+                        </label>
+                        <label className="block text-sm font-medium text-slate-700">
+                          Quantity
+                          <input
+                            required
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={manualItemQuantity}
+                            disabled={orderComplete}
+                            onChange={(event) => setManualItemQuantity(event.target.value)}
+                            className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
+                          />
+                        </label>
+                      </div>
+                      <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={manualItemNeedsPrinting}
+                          disabled={orderComplete}
+                          onChange={(event) => setManualItemNeedsPrinting(event.target.checked)}
+                          className="mt-0.5 size-4 rounded border-slate-300 accent-violet-600"
+                        />
+                        <span>
+                          <span className="block font-semibold">Needs 3D Printing</span>
+                          <span className="mt-0.5 block text-xs text-slate-500">Include this order on the production board.</span>
+                        </span>
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={orderComplete}
+                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
+                      >
+                        <Plus size={16} /> Add manual item to cart
+                      </button>
+                    </form>
+                  </section>
                 )}
               </section>
 
@@ -1703,13 +1922,14 @@ export function POSWorkspace() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-slate-800">{item.name}</p>
                         <p className="mt-1 text-xs text-slate-500">
-                          {formatMMK(item.price)} · {item.kind === "custom" ? "Custom print" : "Ready-made"}
-                          {item.kind === "custom" && (item.extraCost ?? 0) > 0
+                          {formatMMK(item.price)} · {item.kind === "custom" ? "Custom print" : item.kind === "manual" ? "Manual item" : "Ready-made"}
+                          {item.extraCost !== undefined && item.extraCost > 0
                             ? ` · Parts/packaging ${formatMMK(item.extraCost ?? 0)}`
                             : ""}
                           {item.kind === "custom" && (item.purgeGrams ?? 0) > 0
                             ? ` · Purge ${item.purgeGrams}g`
                             : ""}
+                          {item.kind === "manual" && item.needs3DPrinting ? " · Needs 3D printing" : ""}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1733,6 +1953,53 @@ export function POSWorkspace() {
                   <label className="text-sm font-medium text-slate-700">
                     Customer phone
                     <input type="tel" value={customerPhone} disabled={orderComplete} onChange={(event) => setCustomerPhone(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400" placeholder="+95…" />
+                  </label>
+                </div>
+                <fieldset className="mt-4">
+                  <legend className="text-sm font-medium text-slate-700">Order Source</legend>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {ORDER_SOURCES.map((source) => (
+                      <button
+                        key={source.value}
+                        type="button"
+                        aria-pressed={orderSource === source.value}
+                        disabled={orderComplete}
+                        onClick={() => setOrderSource(source.value)}
+                        className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                          orderSource === source.value
+                            ? "border-violet-600 bg-violet-600 text-white"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        } disabled:opacity-60`}
+                      >
+                        {source.label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <label className="text-sm font-medium text-slate-700">
+                    Social Handle / Account <span className="font-normal text-slate-400">(optional)</span>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={customerHandle}
+                      disabled={orderComplete}
+                      onChange={(event) => setCustomerHandle(event.target.value)}
+                      placeholder="@username or chat name"
+                      className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
+                    />
+                  </label>
+                  <label className="text-sm font-medium text-slate-700">
+                    Delivery Address / Courier Notes <span className="font-normal text-slate-400">(optional)</span>
+                    <textarea
+                      rows={2}
+                      maxLength={1000}
+                      value={customerAddress}
+                      disabled={orderComplete}
+                      onChange={(event) => setCustomerAddress(event.target.value)}
+                      placeholder="Address, township, courier instructions…"
+                      className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
+                    />
                   </label>
                 </div>
                 <label className="mt-4 block text-sm font-medium text-slate-700">
@@ -1814,9 +2081,56 @@ export function POSWorkspace() {
                   </div>
                 </div>
                 {orderError ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{orderError}</p> : null}
+                {orderComplete && createdOrder ? (
+                  <section className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4" aria-live="polite">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-bold text-emerald-900">Order saved successfully</p>
+                        <p className="mt-1 text-xs text-emerald-800">
+                          {createdOrder.code} · {getOrderSourceLabel(orderSource)} · Total {formatMMK(netTotal)}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
+                        Paid {formatMMK(paidAmount)} · Due {formatMMK(balanceDue)}
+                      </span>
+                    </div>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() => void copyVoucherLink()}
+                        className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                      >
+                        Copy E-Voucher Link
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void copyCustomerMessage()}
+                        className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                      >
+                        Copy Burmese Chat Message
+                      </button>
+                      <a
+                        href={`/receipt/${createdOrder.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-center text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                      >
+                        Open E-Voucher
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="rounded-lg bg-emerald-700 px-3 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                      >
+                        Print Receipt
+                      </button>
+                    </div>
+                    {shareStatus ? <p role="status" className="mt-2 text-xs text-emerald-800">{shareStatus}</p> : null}
+                  </section>
+                ) : null}
                 <div className="mt-4 grid gap-2">
                   <button type="button" onClick={completeOrder} disabled={orderBusy || orderComplete || cart.length === 0} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300">
-                    <Printer size={17} />{orderBusy ? "Saving receipt…" : orderComplete ? documentType === "QUOTATION" ? "Quotation prepared" : "Order completed" : documentType === "QUOTATION" ? "Print Quotation" : "Complete Order & Print"}
+                    <Printer size={17} />{orderBusy ? "Saving receipt…" : orderComplete ? documentType === "QUOTATION" ? "Quotation prepared" : "Order saved" : documentType === "QUOTATION" ? "Print Quotation" : "Complete Order"}
                   </button>
                   {orderComplete ? <button type="button" onClick={startNewOrder} className="h-11 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50">Start a new order</button> : null}
                 </div>
@@ -1978,6 +2292,9 @@ export function POSWorkspace() {
             <div className="my-5 grid grid-cols-2 gap-2 text-sm">
               <p><strong>Customer:</strong> {customerName}</p>
               <p><strong>Phone:</strong> {customerPhone || "—"}</p>
+              <p><strong>Source:</strong> {getOrderSourceLabel(orderSource)}</p>
+              {customerHandle ? <p><strong>Account:</strong> {customerHandle}</p> : null}
+              {customerAddress ? <p className="col-span-2"><strong>Delivery / Notes:</strong> {customerAddress}</p> : null}
               <p><strong>Date:</strong> {receiptDate || "—"}</p>
             </div>
             <table className="w-full border-collapse text-sm">
