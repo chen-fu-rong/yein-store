@@ -412,7 +412,7 @@ export function PnlDashboard() {
   }
 
   return (
-    <section className="space-y-6 print:hidden">
+    <section className="min-w-0 space-y-6 overflow-x-hidden print:hidden">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Financial overview</p>
@@ -627,7 +627,7 @@ export function PnlDashboard() {
       ) : null}
       {editingOrder ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${editingOrder.order_code}`}>
-          <section className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+          <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Edit order</p>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Clock3, MessageCircle, Send, Weight } from "lucide-react";
+import { Check, Clock3, MessageCircle, Send, Weight } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { supabase } from "@/lib/supabase/client";
 
@@ -183,10 +183,12 @@ export function PrintQuoteCalculator() {
             design.
           </p>
           <div className="mt-7 flex flex-wrap gap-2 text-xs font-medium text-slate-200 sm:text-sm">
-            <span className="rounded-full border border-white/10 bg-white/5 px-3 py-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-2">
+              <Check aria-hidden="true" className="size-3.5 text-emerald-300" />
               Clear estimate
             </span>
-            <span className="rounded-full border border-white/10 bg-white/5 px-3 py-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-2">
+              <Check aria-hidden="true" className="size-3.5 text-emerald-300" />
               Custom colors
             </span>
           </div>
@@ -310,7 +312,7 @@ export function PrintQuoteCalculator() {
                   type="button"
                   onClick={orderViaTelegram}
                   disabled={estimate === null}
-                  className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-5 py-3 text-center text-base font-semibold text-white shadow-md shadow-sky-600/20 transition hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-sky-700 px-5 py-3 text-center text-base font-semibold text-white shadow-md shadow-sky-900/20 transition hover:bg-sky-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300 active:translate-y-px disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none"
                 >
                   <Send aria-hidden="true" className="size-5" />
                   Order via Telegram
@@ -319,7 +321,7 @@ export function PrintQuoteCalculator() {
                   type="button"
                   onClick={orderViaViber}
                   disabled={estimate === null}
-                  className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-5 py-3 text-center text-base font-semibold text-white shadow-md shadow-violet-600/20 transition hover:bg-violet-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-300 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-violet-700 px-5 py-3 text-center text-base font-semibold text-white shadow-md shadow-violet-900/20 transition hover:bg-violet-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-300 active:translate-y-px disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none"
                 >
                   <MessageCircle aria-hidden="true" className="size-5" />
                   Order via Viber

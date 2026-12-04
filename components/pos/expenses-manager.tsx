@@ -422,7 +422,7 @@ export function ExpensesManager({
 
       {editingExpense ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${editingExpense.title}`}>
-          <section className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+          <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Edit expense</p>

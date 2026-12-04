@@ -15,10 +15,15 @@ type OrderItem = {
 type Order = {
   id: string;
   order_number: string;
-  status: "pending" | "packed" | "shipped" | "cancelled" | "completed";
+  status: "pending" | "printing" | "packed" | "shipped" | "cancelled" | "completed";
   payment_status: "pending" | "verified" | "rejected";
   payment_method: string;
   total: number;
+  subtotal: number;
+  discount_amount: number;
+  paid_amount: number;
+  customer_handle: string | null;
+  order_source: string;
   payment_slip_url: string | null;
   created_at: string;
   customer_name: string | null;
@@ -50,6 +55,18 @@ export function OrdersManager({
   const [error, setError] = useState("");
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [updatingPaymentOrderId, setUpdatingPaymentOrderId] = useState<string | null>(null);
+  const [draftStatuses, setDraftStatuses] = useState<Record<string, Order["status"]>>({});
+  const [savingStatusId, setSavingStatusId] = useState<string | null>(null);
+  const [savedStatusId, setSavedStatusId] = useState<string | null>(null);
+  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [editForm, setEditForm] = useState({
+    customerName: "",
+    customerPhone: "",
+    customerAddress: "",
+    discount: "0",
+    paidAmount: "0",
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
   const [newOrderNotice, setNewOrderNotice] = useState("");
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("default");
   const noticeTimeout = useRef<number | null>(null);
@@ -76,6 +93,11 @@ export function OrdersManager({
         return items.length > 0 && items.every((item) => item.product_id !== null);
       });
       setOrders(readyMadeOrders);
+      setDraftStatuses((current) => {
+        const next = { ...current };
+        for (const order of readyMadeOrders) next[order.id] = order.status;
+        return next;
+      });
       onCountChange?.(readyMadeOrders.length);
     } catch (err) {
       setError(getErrorMessage(err, "Failed to load orders"));
@@ -156,14 +178,18 @@ export function OrdersManager({
     }
   }
 
-  const updateOrderStatus = async (orderId: string, status: Order["status"]) => {
+  const saveOrderStatus = async (orderId: string) => {
     try {
       if (!supabase) {
         setError("Supabase is not configured yet. Add your environment variables to update orders.");
         return;
       }
 
-      const { error: updateError } = await supabase.rpc("set_admin_order_status", {
+      const status = draftStatuses[orderId];
+      if (!status) return;
+      setSavingStatusId(orderId);
+      setSavedStatusId(null);
+      const { error: updateError } = await supabase.rpc("set_order_status_admin", {
         p_order_id: orderId,
         p_status: status,
       });
@@ -175,10 +201,91 @@ export function OrdersManager({
           order.id === orderId ? { ...order, status } : order,
         ),
       );
+      setSavedStatusId(orderId);
+      window.setTimeout(() => {
+        setSavedStatusId((current) => current === orderId ? null : current);
+      }, 1800);
     } catch (err) {
       setError(getErrorMessage(err, "Failed to update order status"));
+    } finally {
+      setSavingStatusId(null);
     }
   };
+
+  function openOrderEdit(order: Order) {
+    setEditingOrder(order);
+    setEditForm({
+      customerName: order.customer_name ?? "",
+      customerPhone: order.customer_phone ?? "",
+      customerAddress: order.customer_address ?? "",
+      discount: String(order.discount_amount ?? 0),
+      paidAmount: String(order.paid_amount ?? 0),
+    });
+    setError("");
+  }
+
+  async function saveOrderEdit() {
+    if (!editingOrder || !supabase) return;
+    const discount = Number(editForm.discount);
+    const paidAmount = Number(editForm.paidAmount);
+    const subtotal = Number(editingOrder.subtotal);
+    const newTotal = subtotal - discount;
+    if (
+      !editForm.customerName.trim() ||
+      !Number.isFinite(subtotal) ||
+      !Number.isFinite(discount) ||
+      discount < 0 ||
+      discount > subtotal ||
+      !Number.isFinite(paidAmount) ||
+      paidAmount < 0 ||
+      paidAmount > newTotal
+    ) {
+      setError("Check the customer name, discount, and paid amount.");
+      return;
+    }
+
+    setSavingEdit(true);
+    setError("");
+    try {
+      const { error: updateError } = await supabase.rpc("update_pos_order_details", {
+        p_order_id: editingOrder.id,
+        p_customer_name: editForm.customerName.trim(),
+        p_customer_phone: editForm.customerPhone.trim() || null,
+        p_customer_address: editForm.customerAddress.trim() || null,
+        p_customer_handle: editingOrder.customer_handle,
+        p_order_source: editingOrder.order_source,
+        p_discount: discount,
+        p_paid_amount: paidAmount,
+      });
+      if (updateError) throw updateError;
+      setEditingOrder(null);
+      await fetchOrders(false);
+    } catch (editError) {
+      setError(getErrorMessage(editError, "Failed to update order"));
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function deleteOrder(order: Order) {
+    if (!window.confirm(
+      `Delete order ${order.order_number}? Any deducted ready-made stock will be restored.`,
+    )) return;
+    if (!supabase) {
+      setError("Supabase is not configured yet. Add your environment variables to delete orders.");
+      return;
+    }
+    try {
+      const { error: deleteError } = await supabase.rpc("delete_pos_order", {
+        p_order_id: order.id,
+      });
+      if (deleteError) throw deleteError;
+      setExpandedOrderId((current) => current === order.id ? null : current);
+      await fetchOrders(false);
+    } catch (deleteError) {
+      setError(getErrorMessage(deleteError, "Failed to delete order"));
+    }
+  }
 
   const updatePaymentStatus = async (orderId: string, paymentStatus: Order["payment_status"]) => {
     try {
@@ -351,6 +458,22 @@ export function OrdersManager({
                 <span className="font-medium">Address / notes:</span> {order.customer_address || "—"}
               </p>
             </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => openOrderEdit(order)}
+                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Edit Order
+              </button>
+              <button
+                type="button"
+                onClick={() => void deleteOrder(order)}
+                className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+              >
+                Delete Order
+              </button>
+            </div>
 
             {expandedOrderId === order.id ? (
             <>
@@ -358,18 +481,40 @@ export function OrdersManager({
               <span className="mr-auto text-xs text-slate-500">
                 Placed {new Date(order.created_at).toLocaleString()}
               </span>
-              <select
-                aria-label={`Update fulfillment status for ${order.order_number}`}
-                value={order.status}
-                onChange={(e) => updateOrderStatus(order.id, e.target.value as Order["status"])}
-                className="rounded-md border border-slate-200 px-3 py-2 text-sm outline-none"
-              >
-                <option value="pending">Pending</option>
-                <option value="packed">Packed / Ready</option>
-                <option value="shipped">Shipped</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label={`Update fulfillment status for ${order.order_number}`}
+                  value={draftStatuses[order.id] ?? order.status}
+                  onChange={(event) => {
+                    const status = event.target.value as Order["status"];
+                    setDraftStatuses((current) => ({ ...current, [order.id]: status }));
+                    setSavedStatusId(null);
+                  }}
+                  className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+                >
+                  <option value="pending">Pending</option>
+                  <option value="printing">Printing</option>
+                  <option value="packed">Packed / Ready</option>
+                  <option value="shipped">Shipped</option>
+                  <option value="completed">Completed</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={
+                    savingStatusId === order.id ||
+                    (draftStatuses[order.id] ?? order.status) === order.status
+                  }
+                  onClick={() => void saveOrderStatus(order.id)}
+                  className="rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {savingStatusId === order.id
+                    ? "Saving..."
+                    : savedStatusId === order.id
+                      ? "Saved ✓"
+                      : "Save Status"}
+                </button>
+              </div>
             </div>
 
             <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
@@ -458,6 +603,47 @@ export function OrdersManager({
           </article>
         ))
       )}
+      {editingOrder ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Edit order ${editingOrder.order_number}`}
+            className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6"
+          >
+            <h2 className="text-lg font-bold text-slate-950">Edit Order {editingOrder.order_number}</h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-700">
+                Customer Name
+                <input value={editForm.customerName} onChange={(event) => setEditForm((current) => ({ ...current, customerName: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Phone
+                <input value={editForm.customerPhone} onChange={(event) => setEditForm((current) => ({ ...current, customerPhone: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700 sm:col-span-2">
+                Address
+                <textarea rows={2} value={editForm.customerAddress} onChange={(event) => setEditForm((current) => ({ ...current, customerAddress: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-slate-200 p-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Discount (MMK)
+                <input type="number" min="0" max={Number(editingOrder.subtotal)} value={editForm.discount} onChange={(event) => setEditForm((current) => ({ ...current, discount: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Paid Amount (MMK)
+                <input type="number" min="0" max={Number(editingOrder.subtotal) - Number(editForm.discount || 0)} value={editForm.paidAmount} onChange={(event) => setEditForm((current) => ({ ...current, paidAmount: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+            </div>
+            {error ? <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p> : null}
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingOrder(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
+              <button type="button" disabled={savingEdit} onClick={() => void saveOrderEdit()} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
+                {savingEdit ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -703,6 +703,7 @@ function NewOrderForm({
 function OrderCard({
   order,
   onAdvanceStatus,
+  onSaveStatus,
   onArchive,
   onCollectBalance,
   onEdit,
@@ -710,6 +711,7 @@ function OrderCard({
 }: {
   order: Order;
   onAdvanceStatus: (orderId: string) => Promise<void>;
+  onSaveStatus: (orderId: string, status: OrderStatus) => Promise<boolean>;
   onArchive: (orderId: string) => void;
   onCollectBalance: (orderId: string, balanceDue: number) => Promise<void>;
   onEdit: (order: Order) => void;
@@ -717,6 +719,16 @@ function OrderCard({
 }) {
   const style = statusStyles[order.status];
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [statusDraft, setStatusDraft] = useState({
+    orderId: order.id,
+    baseStatus: order.status,
+    status: order.status,
+  });
+  const [savingStatus, setSavingStatus] = useState(false);
+  const draftStatus =
+    statusDraft.orderId === order.id && statusDraft.baseStatus === order.status
+      ? statusDraft.status
+      : order.status;
 
   async function copyOrderCode() {
     try {
@@ -826,6 +838,44 @@ function OrderCard({
           Archive / Remove
         </button>
       )}
+      <div className="mt-2 flex min-w-0 gap-2">
+        <select
+          aria-label={`Set status for ${order.orderCode}`}
+          value={draftStatus}
+          onChange={(event) => setStatusDraft({
+            orderId: order.id,
+            baseStatus: order.status,
+            status: event.target.value as OrderStatus,
+          })}
+          className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700"
+        >
+          <option value="Queued">Queued</option>
+          <option value="Printing">Printing</option>
+          <option value="Completed">Completed</option>
+        </select>
+        <button
+          type="button"
+          disabled={savingStatus || draftStatus === order.status}
+          onClick={async () => {
+            setSavingStatus(true);
+            try {
+              const saved = await onSaveStatus(order.id, draftStatus);
+              if (saved) {
+                setStatusDraft({
+                  orderId: order.id,
+                  baseStatus: draftStatus,
+                  status: draftStatus,
+                });
+              }
+            } finally {
+              setSavingStatus(false);
+            }
+          }}
+          className="min-w-16 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {savingStatus ? "Saving…" : "Save"}
+        </button>
+      </div>
     </article>
   );
 }
@@ -833,6 +883,7 @@ function OrderCard({
 function OrderBoard({
   orders,
   onAdvanceStatus,
+  onSaveStatus,
   onArchive,
   onCollectBalance,
   onEdit,
@@ -841,6 +892,7 @@ function OrderBoard({
 }: {
   orders: Order[];
   onAdvanceStatus: (orderId: string) => Promise<void>;
+  onSaveStatus: (orderId: string, status: OrderStatus) => Promise<boolean>;
   onArchive: (orderId: string) => void;
   onCollectBalance: (orderId: string, balanceDue: number) => Promise<void>;
   onEdit: (order: Order) => void;
@@ -901,6 +953,7 @@ function OrderBoard({
                       key={order.id}
                       order={order}
                       onAdvanceStatus={onAdvanceStatus}
+                      onSaveStatus={onSaveStatus}
                       onArchive={onArchive}
                       onCollectBalance={onCollectBalance}
                       onEdit={onEdit}
@@ -1679,6 +1732,30 @@ export function POSWorkspace() {
     }
   }
 
+  async function setOrderStatus(orderId: string, status: OrderStatus) {
+    if (!supabase) {
+      setOrdersError("Supabase is not configured. The order status could not be updated.");
+      return false;
+    }
+    const databaseStatus =
+      status === "Queued" ? "pending" : status.toLowerCase();
+    try {
+      const { error } = await supabase.rpc("set_order_status_admin", {
+        p_order_id: orderId,
+        p_status: databaseStatus,
+      });
+      if (error) {
+        setOrdersError(getOrderWorkflowError(error, "Unable to update the order status."));
+        return false;
+      }
+      await refreshOrderBoard();
+      return true;
+    } catch (error) {
+      setOrdersError(getOrderWorkflowError(error, "Unable to update the order status."));
+      return false;
+    }
+  }
+
   async function archiveOrder(orderId: string) {
     if (!supabase) {
       setOrdersError("Supabase is not configured. The order could not be archived.");
@@ -1902,9 +1979,9 @@ export function POSWorkspace() {
   const activeQueueCount = orders.filter((order) => order.status !== "Completed").length;
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900 print:bg-white print:p-0">
-      <div className="studio-pos-content">
-        <div className="min-h-screen lg:flex print:hidden">
+    <main className="min-h-screen min-w-0 overflow-x-hidden bg-slate-50 text-slate-900 print:bg-white print:p-0">
+      <div className="studio-pos-content min-w-0 overflow-x-hidden">
+        <div className="min-h-screen min-w-0 overflow-x-hidden lg:flex print:hidden">
           <aside className="hidden w-56 shrink-0 flex-col bg-slate-950 text-slate-200 lg:sticky lg:top-0 lg:flex lg:h-screen">
             <Link href="/" className="flex h-16 items-center gap-3 border-b border-white/10 px-5" aria-label="Yein Store home">
               <BrandLogo className="size-9 rounded-lg" />
@@ -1984,11 +2061,11 @@ export function POSWorkspace() {
               </p>
             ) : null}
 
-            <div className="flex-1 px-4 py-4 pb-24 sm:px-6 lg:px-7 lg:py-6 lg:pb-6 print:p-0">
-              <div className="mx-auto w-full max-w-[1600px]">
+            <div className="min-w-0 flex-1 px-4 py-4 pb-24 sm:px-6 lg:px-7 lg:py-6 lg:pb-6 print:p-0">
+              <div className="mx-auto min-w-0 w-full max-w-[1600px]">
         {activeView === "register" ? (
           <>
-            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_390px] print:hidden">
+            <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_390px] print:hidden">
               <section className="min-w-0">
                 <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
                   <button
@@ -2191,7 +2268,7 @@ export function POSWorkspace() {
                 )}
               </section>
 
-              <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:sticky lg:top-[4.5rem]">
+              <section className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:sticky lg:top-[4.5rem]">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Current ticket</p>
@@ -2451,6 +2528,7 @@ export function POSWorkspace() {
             <OrderBoard
               orders={orders}
               onAdvanceStatus={advanceOrderStatus}
+              onSaveStatus={setOrderStatus}
               onArchive={archiveOrder}
               onCollectBalance={collectOrderBalance}
               onEdit={openOrderEdit}
@@ -2568,8 +2646,8 @@ export function POSWorkspace() {
               </div>
             )}
           </section>
-          <section className="grid items-start gap-5 lg:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)] print:hidden">
-            <form onSubmit={handleCreateProduct} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <section className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)] print:hidden">
+            <form onSubmit={handleCreateProduct} className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <SectionHeading eyebrow="No-code catalog" title="Add new product" description="Publish a ready-made item without changing application code." />
               <label className="block text-sm font-medium text-slate-700">Item name
                 <input required maxLength={120} value={productForm.name} onChange={(event) => setProductForm((form) => ({ ...form, name: event.target.value }))} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" />
@@ -2648,7 +2726,7 @@ export function POSWorkspace() {
 
         {editingProduct ? (
           <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Edit ${editingProduct.name}`}>
-            <form onSubmit={saveProductEdit} className="max-h-[calc(100vh-2rem)] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+            <form onSubmit={saveProductEdit} className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Inventory</p>
@@ -2691,7 +2769,7 @@ export function POSWorkspace() {
 
         {editingOrder ? (
           <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Edit ${editingOrder.orderCode}`}>
-            <section className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+            <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Edit order</p>
@@ -2768,8 +2846,8 @@ export function POSWorkspace() {
                   type="button"
                   onClick={() => setActiveView(view.id)}
                   aria-current={activeView === view.id ? "page" : undefined}
-                  className={`relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[10px] font-semibold ${
-                    activeView === view.id ? "text-violet-700" : "text-slate-500"
+                  className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-[10px] font-semibold transition-colors ${
+                    activeView === view.id ? "bg-violet-50 text-violet-800" : "text-slate-500 hover:bg-slate-50"
                   }`}
                 >
                   <Icon size={18} />

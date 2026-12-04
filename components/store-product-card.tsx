@@ -83,53 +83,66 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
         </p>
         <p className="text-lg font-bold text-slate-950">{formatMMK(product.price)}</p>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
-          <span className="text-sm font-medium text-slate-700">Quantity</span>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              aria-label={`Decrease ${product.name} quantity`}
-              disabled={!inStock || quantity <= 1}
-              onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-              className="grid size-9 place-items-center rounded-lg border border-slate-200 bg-white text-lg font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              −
-            </button>
-            <output aria-live="polite" className="min-w-6 text-center text-sm font-semibold text-slate-900">
-              {quantity}
-            </output>
-            <button
-              type="button"
-              aria-label={`Increase ${product.name} quantity`}
-              disabled={!inStock || quantity >= Math.min(product.stock, 99)}
-              onClick={() => setQuantity((current) => Math.min(product.stock, current + 1))}
-              className="grid size-9 place-items-center rounded-lg border border-slate-200 bg-white text-lg font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              +
-            </button>
-          </div>
-        </div>
+        {inStock ? (
+          <>
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
+              <span className="text-sm font-medium text-slate-700">Quantity</span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  aria-label={`Decrease ${product.name} quantity`}
+                  disabled={quantity <= 1}
+                  onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+                  className="grid size-9 place-items-center rounded-lg border border-slate-200 bg-white text-lg font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  −
+                </button>
+                <output aria-live="polite" className="min-w-6 text-center text-sm font-semibold text-slate-900">
+                  {quantity}
+                </output>
+                <button
+                  type="button"
+                  aria-label={`Increase ${product.name} quantity`}
+                  disabled={quantity >= Math.min(product.stock, 99)}
+                  onClick={() => setQuantity((current) => Math.min(product.stock, current + 1))}
+                  className="grid size-9 place-items-center rounded-lg border border-slate-200 bg-white text-lg font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  +
+                </button>
+              </div>
+            </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Button
-            variant="outline"
-            disabled={!canAdd}
-            onClick={addProductToCart}
-            className="h-auto min-h-11 whitespace-normal rounded-xl px-3 py-2.5 text-sm"
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                variant="outline"
+                disabled={!canAdd}
+                onClick={addProductToCart}
+                className="h-auto min-h-11 whitespace-normal rounded-xl px-3 py-2.5 text-sm"
+              >
+                Add to Cart
+              </Button>
+              <Button
+                disabled={!canAdd}
+                onClick={() => {
+                  addProductToCart();
+                  router.push("/checkout");
+                }}
+                className="h-auto min-h-11 whitespace-normal rounded-xl px-3 py-2.5 text-sm"
+              >
+                Buy Now
+              </Button>
+            </div>
+          </>
+        ) : (
+          <a
+            href={`https://t.me/applingg?text=${encodeURIComponent(`မင်္ဂလာပါ၊ ${product.name} ကို စိတ်ဝင်စားပါတယ်။ ပြန်လည်ရရှိမည့်အချိန်ကို သိလိုပါတယ်။`)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-950 px-4 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-slate-800"
           >
-            Add to Cart
-          </Button>
-          <Button
-            disabled={!canAdd}
-            onClick={() => {
-              addProductToCart();
-              router.push("/checkout");
-            }}
-            className="h-auto min-h-11 whitespace-normal rounded-xl px-3 py-2.5 text-sm"
-          >
-            Buy Now
-          </Button>
-        </div>
+            Pre-order / Ask via Telegram
+          </a>
+        )}
       </div>
     </article>
   );
