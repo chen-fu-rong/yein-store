@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Pencil } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 
 export type ExpensePeriod = 1 | 30 | null;
@@ -22,6 +23,7 @@ type StudioExpense = {
   title: string;
   amount_mmk: number;
   vendor: string;
+  notes: string;
 };
 
 const categories: { value: ExpenseCategory; label: string }[] = [
@@ -80,7 +82,8 @@ function parseExpenses(value: unknown): StudioExpense[] {
       !isExpenseCategory(expense.category) ||
       typeof expense.title !== "string" ||
       amount === null ||
-      typeof expense.vendor !== "string"
+      (typeof expense.vendor !== "string" && expense.vendor !== null) ||
+      (typeof expense.notes !== "string" && expense.notes !== null)
     ) {
       throw new Error("Expense history contains an invalid entry.");
     }
@@ -90,7 +93,8 @@ function parseExpenses(value: unknown): StudioExpense[] {
       category: expense.category,
       title: expense.title,
       amount_mmk: amount,
-      vendor: expense.vendor,
+      vendor: typeof expense.vendor === "string" ? expense.vendor : "",
+      notes: typeof expense.notes === "string" ? expense.notes : "",
     };
   });
 }
@@ -125,6 +129,7 @@ export function ExpensesManager({
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [editingExpense, setEditingExpense] = useState<StudioExpense | null>(null);
   const isFilamentStock = category === "filament_stock";
 
   const loadExpenses = useCallback(async () => {
@@ -138,7 +143,7 @@ export function ExpensesManager({
     try {
       let query = supabase
         .from("studio_expenses")
-        .select("id, expense_date, category, title, amount_mmk, vendor")
+        .select("id, expense_date, category, title, amount_mmk, vendor, notes")
         .order("expense_date", { ascending: false })
         .order("created_at", { ascending: false });
       const periodStart = getPeriodStart(period);
@@ -214,6 +219,38 @@ export function ExpensesManager({
       await Promise.all([loadExpenses(), onRefreshSummary()]);
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Unable to delete expense.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function saveExpenseEdit() {
+    if (!editingExpense || !supabase) return;
+    const amountValue = editingExpense.amount_mmk;
+    if (!editingExpense.title.trim() || !Number.isFinite(amountValue) || amountValue < 0) {
+      setError("Enter a valid title and non-negative amount.");
+      return;
+    }
+    setBusyId(editingExpense.id);
+    setError("");
+    try {
+      const { error: updateError } = await supabase
+        .from("studio_expenses")
+        .update({
+          expense_date: editingExpense.expense_date,
+          category: editingExpense.category,
+          title: editingExpense.title.trim(),
+          amount_mmk: amountValue,
+          vendor: editingExpense.vendor.trim() || null,
+          notes: editingExpense.notes.trim() || null,
+          include_in_pnl: editingExpense.category !== "filament_stock",
+        })
+        .eq("id", editingExpense.id);
+      if (updateError) throw new Error(updateError.message);
+      setEditingExpense(null);
+      await Promise.all([loadExpenses(), onRefreshSummary()]);
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : "Unable to update expense.");
     } finally {
       setBusyId(null);
     }
@@ -338,14 +375,24 @@ export function ExpensesManager({
                 <td className="max-w-40 truncate px-3 py-3 text-slate-500">{expense.vendor || "—"}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-slate-800">{formatMMK(expense.amount_mmk)}</td>
                 <td className="px-3 py-3 text-right">
-                  <button
-                    type="button"
-                    disabled={busyId === expense.id}
-                    onClick={() => void deleteExpense(expense)}
-                    className="rounded-md px-2 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                  >
-                    {busyId === expense.id ? "Deleting…" : "Delete"}
-                  </button>
+                  <div className="flex justify-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditingExpense({ ...expense })}
+                      aria-label={`Edit ${expense.title}`}
+                      className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === expense.id}
+                      onClick={() => void deleteExpense(expense)}
+                      className="rounded-md px-2 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                    >
+                      {busyId === expense.id ? "Deleting…" : "Delete"}
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -358,6 +405,60 @@ export function ExpensesManager({
         </table>
         {loading ? <p className="py-5 text-center text-xs text-slate-500">Loading expense history…</p> : null}
       </div>
+
+      {editingExpense ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${editingExpense.title}`}>
+          <section className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Edit expense</p>
+                <h3 className="mt-1 text-lg font-bold text-slate-950">{editingExpense.title}</h3>
+              </div>
+              <button type="button" onClick={() => setEditingExpense(null)} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">Close</button>
+            </div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-700">
+                Date
+                <input type="date" value={editingExpense.expense_date} onChange={(event) => setEditingExpense((expense) => expense ? { ...expense, expense_date: event.target.value } : expense)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Category
+                <select value={editingExpense.category} onChange={(event) => {
+                  const categoryValue = event.target.value;
+                  if (isExpenseCategory(categoryValue)) setEditingExpense((expense) => expense ? { ...expense, category: categoryValue } : expense);
+                }} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                  {categories.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Item / Title
+                <input value={editingExpense.title} onChange={(event) => setEditingExpense((expense) => expense ? { ...expense, title: event.target.value } : expense)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Amount (MMK)
+                <input type="number" min="0" step="1" value={editingExpense.amount_mmk} onChange={(event) => setEditingExpense((expense) => expense ? { ...expense, amount_mmk: Number(event.target.value) } : expense)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Vendor
+                <input value={editingExpense.vendor} onChange={(event) => setEditingExpense((expense) => expense ? { ...expense, vendor: event.target.value } : expense)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Notes
+                <input value={editingExpense.notes} onChange={(event) => setEditingExpense((expense) => expense ? { ...expense, notes: event.target.value } : expense)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+            </div>
+            {editingExpense.category === "filament_stock" ? (
+              <p className="mt-3 text-xs text-amber-800">Tracked as cash-out only; filament cost is already deducted per print via Spoolman.</p>
+            ) : null}
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingExpense(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
+              <button type="button" disabled={busyId === editingExpense.id} onClick={() => void saveExpenseEdit()} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
+                {busyId === editingExpense.id ? "Saving…" : "Save changes"}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </section>
   );
 }

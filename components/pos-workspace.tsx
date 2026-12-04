@@ -16,6 +16,7 @@ import {
   Copy,
   Clock3,
   FileBox,
+  Pencil,
   Plus,
   Printer,
   Sparkles,
@@ -42,6 +43,10 @@ type Order = {
   status: OrderStatus;
   source: OrderSource;
   customerHandle: string;
+  customerPhone: string;
+  customerAddress: string;
+  subtotal: number;
+  discountAmount: number;
 };
 
 type Spool = {
@@ -203,6 +208,8 @@ function parseOrderBoard(value: unknown): Order[] {
     const balanceDue = numericValue(order.balance_due);
     const actualCost = numericValue(order.actual_cost);
     const netProfit = numericValue(order.net_profit);
+    const subtotal = numericValue(order.subtotal);
+    const discountAmount = numericValue(order.discount_amount);
     const source = ORDER_SOURCES.some((option) => option.value === order.order_source)
       ? order.order_source as OrderSource
       : order.order_source === "website"
@@ -220,6 +227,8 @@ function parseOrderBoard(value: unknown): Order[] {
       balanceDue === null ||
       actualCost === null ||
       netProfit === null ||
+      subtotal === null ||
+      discountAmount === null ||
       status === null
     ) {
       throw new Error("The order board returned an invalid order.");
@@ -249,6 +258,10 @@ function parseOrderBoard(value: unknown): Order[] {
       status,
       source,
       customerHandle: typeof order.customer_handle === "string" ? order.customer_handle : "",
+      customerPhone: typeof order.customer_phone === "string" ? order.customer_phone : "",
+      customerAddress: typeof order.customer_address === "string" ? order.customer_address : "",
+      subtotal,
+      discountAmount,
     };
   });
 }
@@ -674,11 +687,15 @@ function OrderCard({
   onAdvanceStatus,
   onArchive,
   onCollectBalance,
+  onEdit,
+  onDelete,
 }: {
   order: Order;
   onAdvanceStatus: (orderId: string) => Promise<void>;
   onArchive: (orderId: string) => void;
   onCollectBalance: (orderId: string, balanceDue: number) => Promise<void>;
+  onEdit: (order: Order) => void;
+  onDelete: (order: Order) => Promise<void>;
 }) {
   const style = statusStyles[order.status];
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
@@ -758,6 +775,22 @@ function OrderCard({
           </p>
         </div>
       ) : null}
+      <div className="mt-3 flex gap-2">
+        <button
+          type="button"
+          onClick={() => onEdit(order)}
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          <Pencil size={12} /> Edit
+        </button>
+        <button
+          type="button"
+          onClick={() => void onDelete(order)}
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+        >
+          <Trash2 size={12} /> Delete
+        </button>
+      </div>
       {order.status !== "Completed" ? (
         <button
           type="button"
@@ -784,12 +817,16 @@ function OrderBoard({
   onAdvanceStatus,
   onArchive,
   onCollectBalance,
+  onEdit,
+  onDelete,
   loading,
 }: {
   orders: Order[];
   onAdvanceStatus: (orderId: string) => Promise<void>;
   onArchive: (orderId: string) => void;
   onCollectBalance: (orderId: string, balanceDue: number) => Promise<void>;
+  onEdit: (order: Order) => void;
+  onDelete: (order: Order) => Promise<void>;
   loading: boolean;
 }) {
   const columns: { title: OrderStatus; icon: React.ReactNode }[] = [
@@ -848,6 +885,8 @@ function OrderBoard({
                       onAdvanceStatus={onAdvanceStatus}
                       onArchive={onArchive}
                       onCollectBalance={onCollectBalance}
+                      onEdit={onEdit}
+                      onDelete={onDelete}
                     />
                   ))
                 ) : (
@@ -957,6 +996,17 @@ export function POSWorkspace() {
   const [syncBusyId, setSyncBusyId] = useState<string | null>(null);
   const [linkTargets, setLinkTargets] = useState<Record<string, string>>({});
   const [syncNow, setSyncNow] = useState(0);
+  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [orderEditForm, setOrderEditForm] = useState({
+    customerName: "",
+    customerPhone: "",
+    customerHandle: "",
+    customerAddress: "",
+    orderSource: "walk_in" as OrderSource,
+    discount: "0",
+    paidAmount: "0",
+  });
+  const [orderEditBusy, setOrderEditBusy] = useState(false);
   const noticeTimeout = useRef<number | null>(null);
 
   const refreshOrderBoard = useCallback(async () => {
@@ -1582,6 +1632,97 @@ export function POSWorkspace() {
     }
   }
 
+  function openOrderEdit(order: Order) {
+    setEditingOrder(order);
+    setOrderEditForm({
+      customerName: order.customer,
+      customerPhone: order.customerPhone,
+      customerHandle: order.customerHandle,
+      customerAddress: order.customerAddress,
+      orderSource: order.source,
+      discount: String(order.discountAmount),
+      paidAmount: String(order.paidAmount),
+    });
+  }
+
+  async function saveOrderEdit() {
+    if (!editingOrder || !supabase) return;
+    const discount = Number(orderEditForm.discount);
+    const paidAmount = Number(orderEditForm.paidAmount);
+    const newTotal = editingOrder.subtotal - (Number.isFinite(discount) ? discount : -1);
+    if (
+      !orderEditForm.customerName.trim() ||
+      !Number.isFinite(discount) ||
+      discount < 0 ||
+      discount > editingOrder.subtotal ||
+      !Number.isFinite(paidAmount) ||
+      paidAmount < 0 ||
+      paidAmount > newTotal
+    ) {
+      setOrdersError("Check the customer name, discount, and paid amount.");
+      return;
+    }
+    setOrderEditBusy(true);
+    setOrdersError("");
+    try {
+      const { error } = await supabase.rpc("update_pos_order_details", {
+        p_order_id: editingOrder.id,
+        p_customer_name: orderEditForm.customerName.trim(),
+        p_customer_phone: orderEditForm.customerPhone.trim() || null,
+        p_customer_address: orderEditForm.customerAddress.trim() || null,
+        p_customer_handle: orderEditForm.customerHandle.trim() || null,
+        p_order_source: orderEditForm.orderSource,
+        p_discount: discount,
+        p_paid_amount: paidAmount,
+      });
+      if (error) throw error;
+      setEditingOrder(null);
+      await refreshOrderBoard();
+    } catch (error) {
+      setOrdersError(error instanceof Error ? error.message : "Unable to update the order.");
+    } finally {
+      setOrderEditBusy(false);
+    }
+  }
+
+  async function deleteOrder(order: Order) {
+    if (!window.confirm(
+      `Delete ${order.orderCode}? Any deducted ready-made stock for this order will be restored, and linked print runs will be unlinked.`,
+    )) return;
+    if (!supabase) {
+      setOrdersError("Supabase is not configured. The order could not be deleted.");
+      return;
+    }
+    setOrdersLoading(true);
+    setOrdersError("");
+    try {
+      const { error } = await supabase.rpc("delete_pos_order", { p_order_id: order.id });
+      if (error) throw error;
+      await Promise.all([refreshOrderBoard(), refreshStudioSync()]);
+    } catch (error) {
+      setOrdersError(error instanceof Error ? error.message : "Unable to delete the order.");
+    }
+  }
+
+  async function deletePrintRun(run: UnlinkedPrintRun) {
+    if (!window.confirm(`Delete print run "${run.filename}"? This also removes its waste/cost from P&L totals.`)) return;
+    if (!supabase) {
+      setSyncError("Supabase is not configured. The print run could not be deleted.");
+      return;
+    }
+    setSyncBusyId(run.id);
+    setSyncError("");
+    try {
+      const { error } = await supabase.rpc("delete_print_run", { p_run_id: run.id });
+      if (error) throw error;
+      await refreshStudioSync();
+    } catch (error) {
+      setSyncError(error instanceof Error ? error.message : "Unable to delete the print run.");
+    } finally {
+      setSyncBusyId(null);
+    }
+  }
+
   async function copyVoucherLink() {
     if (!createdOrder) return;
     try {
@@ -2179,6 +2320,8 @@ export function POSWorkspace() {
               onAdvanceStatus={advanceOrderStatus}
               onArchive={archiveOrder}
               onCollectBalance={collectOrderBalance}
+              onEdit={openOrderEdit}
+              onDelete={deleteOrder}
               loading={ordersLoading}
             />
             <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
@@ -2234,6 +2377,14 @@ export function POSWorkspace() {
                           className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
                         >
                           Mark internal
+                        </button>
+                        <button
+                          type="button"
+                          disabled={syncBusyId === run.id}
+                          onClick={() => void deletePrintRun(run)}
+                          className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50"
+                        >
+                          Delete
                         </button>
                       </div>
                     </article>
@@ -2314,6 +2465,60 @@ export function POSWorkspace() {
         ) : (
           <PnlDashboard />
         )}
+
+        {editingOrder ? (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Edit ${editingOrder.orderCode}`}>
+            <section className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Edit order</p>
+                  <h2 className="mt-1 font-mono text-lg font-bold text-slate-950">{editingOrder.orderCode}</h2>
+                </div>
+                <button type="button" onClick={() => setEditingOrder(null)} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">Close</button>
+              </div>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-700">
+                  Customer Name
+                  <input value={orderEditForm.customerName} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerName: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Phone
+                  <input value={orderEditForm.customerPhone} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerPhone: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Social Handle
+                  <input value={orderEditForm.customerHandle} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerHandle: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Order Source
+                  <select value={orderEditForm.orderSource} onChange={(event) => setOrderEditForm((form) => ({ ...form, orderSource: event.target.value as OrderSource }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                    {[...ORDER_SOURCES, { value: "website" as const, label: "Website" }].map((source) => (
+                      <option key={source.value} value={source.value}>{source.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-700 sm:col-span-2">
+                  Address / Delivery Notes
+                  <textarea rows={2} value={orderEditForm.customerAddress} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerAddress: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-slate-200 p-3 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Discount (MMK)
+                  <input type="number" min="0" max={editingOrder.subtotal} step="1" value={orderEditForm.discount} onChange={(event) => setOrderEditForm((form) => ({ ...form, discount: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Paid Amount (MMK)
+                  <input type="number" min="0" step="1" value={orderEditForm.paidAmount} onChange={(event) => setOrderEditForm((form) => ({ ...form, paidAmount: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+                </label>
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <button type="button" onClick={() => setEditingOrder(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
+                <button type="button" disabled={orderEditBusy} onClick={() => void saveOrderEdit()} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
+                  {orderEditBusy ? "Saving…" : "Save changes"}
+                </button>
+              </div>
+            </section>
+          </div>
+        ) : null}
 
         <section className="studio-pos-print-container hidden print:block">
           {orderComplete ? (

@@ -1,14 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Pencil, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { ExpensesManager, type ExpensePeriod } from "@/components/pos/expenses-manager";
 
 type Period = ExpensePeriod;
 
 type RecentOrder = {
+  id: string;
   order_code: string;
   customer_name: string;
+  customer_phone: string;
+  customer_address: string;
+  customer_handle: string;
+  order_source: string;
+  subtotal: number;
+  discount_amount: number;
   total: number;
   paid_amount: number;
   balance_due: number;
@@ -95,12 +103,20 @@ function parseSummary(value: unknown): PnlSummary | null {
   const recentOrders: RecentOrder[] = [];
   for (const entry of value.recent_orders) {
     if (!isRecord(entry)) return null;
+    const id = entry.id;
+    const subtotal = finiteNumber(entry.subtotal);
+    const discountAmount = finiteNumber(entry.discount_amount);
     const total = finiteNumber(entry.total);
     const paidAmount = finiteNumber(entry.paid_amount);
     const balanceDue = finiteNumber(entry.balance_due);
     const actualCost = finiteNumber(entry.actual_cost);
     const netProfit = finiteNumber(entry.net_profit);
     if (
+      typeof id !== "string" ||
+      typeof entry.customer_phone !== "string" ||
+      typeof entry.customer_address !== "string" ||
+      typeof entry.customer_handle !== "string" ||
+      typeof entry.order_source !== "string" ||
       typeof entry.order_code !== "string" ||
       typeof entry.customer_name !== "string" ||
       typeof entry.status !== "string" ||
@@ -109,13 +125,22 @@ function parseSummary(value: unknown): PnlSummary | null {
       paidAmount === null ||
       balanceDue === null ||
       actualCost === null ||
-      netProfit === null
+      netProfit === null ||
+      subtotal === null ||
+      discountAmount === null
     ) {
       return null;
     }
     recentOrders.push({
+      id,
       order_code: entry.order_code,
       customer_name: entry.customer_name,
+      customer_phone: entry.customer_phone,
+      customer_address: entry.customer_address,
+      customer_handle: entry.customer_handle,
+      order_source: entry.order_source,
+      subtotal,
+      discount_amount: discountAmount,
       total,
       paid_amount: paidAmount,
       balance_due: balanceDue,
@@ -216,6 +241,17 @@ export function PnlDashboard() {
   const [summary, setSummary] = useState<PnlSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [editingOrder, setEditingOrder] = useState<RecentOrder | null>(null);
+  const [orderEditForm, setOrderEditForm] = useState({
+    customerName: "",
+    customerPhone: "",
+    customerHandle: "",
+    customerAddress: "",
+    orderSource: "walk_in",
+    discount: "0",
+    paidAmount: "0",
+  });
+  const [orderEditBusy, setOrderEditBusy] = useState(false);
 
   const loadSummary = useCallback(async () => {
     if (!supabase) {
@@ -243,6 +279,74 @@ export function PnlDashboard() {
   useEffect(() => {
     void Promise.resolve().then(loadSummary);
   }, [loadSummary]);
+
+  function openOrderEdit(order: RecentOrder) {
+    setEditingOrder(order);
+    setOrderEditForm({
+      customerName: order.customer_name,
+      customerPhone: order.customer_phone,
+      customerHandle: order.customer_handle,
+      customerAddress: order.customer_address,
+      orderSource: order.order_source,
+      discount: String(order.discount_amount),
+      paidAmount: String(order.paid_amount),
+    });
+  }
+
+  async function saveOrderEdit() {
+    if (!editingOrder || !supabase) return;
+    const discount = Number(orderEditForm.discount);
+    const paidAmount = Number(orderEditForm.paidAmount);
+    const newTotal = editingOrder.subtotal - discount;
+    if (
+      !orderEditForm.customerName.trim() ||
+      !Number.isFinite(discount) ||
+      discount < 0 ||
+      discount > editingOrder.subtotal ||
+      !Number.isFinite(paidAmount) ||
+      paidAmount < 0 ||
+      paidAmount > newTotal
+    ) {
+      setError("Check the customer name, discount, and paid amount.");
+      return;
+    }
+    setOrderEditBusy(true);
+    setError("");
+    try {
+      const { error: rpcError } = await supabase.rpc("update_pos_order_details", {
+        p_order_id: editingOrder.id,
+        p_customer_name: orderEditForm.customerName.trim(),
+        p_customer_phone: orderEditForm.customerPhone.trim() || null,
+        p_customer_address: orderEditForm.customerAddress.trim() || null,
+        p_customer_handle: orderEditForm.customerHandle.trim() || null,
+        p_order_source: orderEditForm.orderSource,
+        p_discount: discount,
+        p_paid_amount: paidAmount,
+      });
+      if (rpcError) throw new Error(rpcError.message);
+      setEditingOrder(null);
+      await loadSummary();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Unable to update the order.");
+    } finally {
+      setOrderEditBusy(false);
+    }
+  }
+
+  async function deleteOrder(order: RecentOrder) {
+    if (!window.confirm(
+      `Delete ${order.order_code}? Any deducted ready-made stock will be restored, and linked print runs will be unlinked.`,
+    )) return;
+    if (!supabase) return;
+    setError("");
+    try {
+      const { error: rpcError } = await supabase.rpc("delete_pos_order", { p_order_id: order.id });
+      if (rpcError) throw new Error(rpcError.message);
+      await loadSummary();
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : "Unable to delete the order.");
+    }
+  }
 
   const productionCost = summary
     ? summary.total_filament_cost + summary.total_power_wear_cost + summary.total_extra_cost
@@ -389,6 +493,7 @@ export function PnlDashboard() {
                       <th className="px-5 py-3 text-right">Balance Due</th>
                       <th className="px-5 py-3 text-right">Actual Cost</th>
                       <th className="px-5 py-3 text-right">Net Profit</th>
+                      <th className="px-5 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -402,6 +507,16 @@ export function PnlDashboard() {
                         <td className={`whitespace-nowrap px-5 py-3 text-right font-semibold ${order.net_profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
                           {formatMMK(order.net_profit)}
                         </td>
+                        <td className="px-5 py-3">
+                          <div className="flex justify-end gap-1">
+                            <button type="button" onClick={() => openOrderEdit(order)} aria-label={`Edit ${order.order_code}`} className="rounded-md p-2 text-slate-600 hover:bg-slate-100">
+                              <Pencil size={14} />
+                            </button>
+                            <button type="button" onClick={() => void deleteOrder(order)} aria-label={`Delete ${order.order_code}`} className="rounded-md p-2 text-rose-700 hover:bg-rose-50">
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -412,6 +527,59 @@ export function PnlDashboard() {
             )}
           </section>
         </>
+      ) : null}
+      {editingOrder ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${editingOrder.order_code}`}>
+          <section className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Edit order</p>
+                <h2 className="mt-1 font-mono text-lg font-bold text-slate-950">{editingOrder.order_code}</h2>
+              </div>
+              <button type="button" onClick={() => setEditingOrder(null)} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">Close</button>
+            </div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-700">
+                Customer Name
+                <input value={orderEditForm.customerName} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerName: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Phone
+                <input value={orderEditForm.customerPhone} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerPhone: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Social Handle
+                <input value={orderEditForm.customerHandle} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerHandle: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Order Source
+                <select value={orderEditForm.orderSource} onChange={(event) => setOrderEditForm((form) => ({ ...form, orderSource: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                  {["website", "tiktok", "telegram", "viber", "messenger", "walk_in"].map((source) => (
+                    <option key={source} value={source}>{source === "walk_in" ? "Walk-in" : source.charAt(0).toUpperCase() + source.slice(1)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-slate-700 sm:col-span-2">
+                Address / Delivery Notes
+                <textarea rows={2} value={orderEditForm.customerAddress} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerAddress: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-slate-200 p-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Discount (MMK)
+                <input type="number" min="0" max={editingOrder.subtotal} step="1" value={orderEditForm.discount} onChange={(event) => setOrderEditForm((form) => ({ ...form, discount: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Paid Amount (MMK)
+                <input type="number" min="0" step="1" value={orderEditForm.paidAmount} onChange={(event) => setOrderEditForm((form) => ({ ...form, paidAmount: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingOrder(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
+              <button type="button" disabled={orderEditBusy} onClick={() => void saveOrderEdit()} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
+                {orderEditBusy ? "Saving…" : "Save changes"}
+              </button>
+            </div>
+          </section>
+        </div>
       ) : null}
     </section>
   );
