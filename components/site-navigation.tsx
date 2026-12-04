@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ShoppingCart } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
@@ -10,6 +10,7 @@ import { useCart } from "@/components/providers/cart-provider";
 import { supabase } from "@/lib/supabase/client";
 
 export function SiteNavigation() {
+  const pathname = usePathname();
   const router = useRouter();
   const { user, loading } = useAuth();
   const { itemCount } = useCart();
@@ -71,6 +72,8 @@ export function SiteNavigation() {
       setSigningOut(false);
     }
   }
+
+  if (pathname?.startsWith("/pos")) return null;
 
   return (
     <nav className="border-b border-slate-200 bg-white/80 backdrop-blur-sm print:hidden">

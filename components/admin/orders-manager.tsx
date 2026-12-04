@@ -40,7 +40,11 @@ function getErrorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
-export function OrdersManager() {
+export function OrdersManager({
+  onCountChange,
+}: {
+  onCountChange?: (count: number) => void;
+}) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -67,20 +71,18 @@ export function OrdersManager() {
 
       if (queryError) throw queryError;
 
-      setOrders(
-        ((data ?? []) as Order[]).filter(
-          (order) => {
-            const items = order.order_items ?? [];
-            return items.length > 0 && items.every((item) => item.product_id !== null);
-          },
-        ),
-      );
+      const readyMadeOrders = ((data ?? []) as Order[]).filter((order) => {
+        const items = order.order_items ?? [];
+        return items.length > 0 && items.every((item) => item.product_id !== null);
+      });
+      setOrders(readyMadeOrders);
+      onCountChange?.(readyMadeOrders.length);
     } catch (err) {
       setError(getErrorMessage(err, "Failed to load orders"));
     } finally {
       if (showLoading) setLoading(false);
     }
-  }, []);
+  }, [onCountChange]);
 
   useEffect(() => {
     void Promise.resolve().then(() => fetchOrders());

@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { BrandLogo } from "@/components/brand-logo";
+import { OrdersManager } from "@/components/admin/orders-manager";
 import { PnlDashboard } from "@/components/pos/pnl-dashboard";
 import { StudioVoucher, type StudioVoucherItem } from "@/components/studio-voucher";
 import { supabase } from "@/lib/supabase/client";
@@ -11,16 +13,22 @@ import { playOrderNotificationChime } from "@/lib/order-notifications";
 import {
   ArrowDownRight,
   ArrowUpRight,
+  BarChart3,
   Boxes,
   Check,
+  ClipboardList,
   Copy,
   Clock3,
   FileBox,
+  LogOut,
+  Package,
   Pencil,
   Plus,
   Printer,
+  ShoppingCart,
   Sparkles,
   Search,
+  Store,
   Trash2,
   UserRound,
   Wallet,
@@ -98,6 +106,15 @@ type CartLine = {
 };
 
 type InventoryState = "loading" | "live" | "fallback";
+type PosView = "register" | "queue" | "orders" | "inventory" | "pnl";
+
+const POS_VIEWS = [
+  { id: "register", label: "Register", mobileLabel: "Register", icon: ShoppingCart },
+  { id: "queue", label: "Print Queue", mobileLabel: "Queue", icon: Printer },
+  { id: "orders", label: "Online Orders", mobileLabel: "Orders", icon: ClipboardList },
+  { id: "inventory", label: "Inventory", mobileLabel: "Stock", icon: Package },
+  { id: "pnl", label: "Finance (P&L)", mobileLabel: "P&L", icon: BarChart3 },
+] as const;
 
 const MATERIALS_API_URL = "/api/bambuddy/materials";
 const MOCK_MATERIALS: Spool[] = [
@@ -446,7 +463,7 @@ function PricingCalculator({
   const selectedSpool = spools.find((spool) => spool.id === selectedSpoolId);
 
   return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+    <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex items-start justify-between gap-4">
         <SectionHeading
           eyebrow="Bambuddy materials"
@@ -458,7 +475,7 @@ function PricingCalculator({
         </div>
       </div>
 
-      <div className="mt-6">
+      <div className="mt-4">
         <label htmlFor="filament-spool" className="mb-2 block text-sm font-medium text-slate-700">
           Filament material
         </label>
@@ -522,7 +539,7 @@ function PricingCalculator({
         ) : null}
       </div>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <NumberField
           id="filament-weight"
           label="Weight"
@@ -570,9 +587,9 @@ function PricingCalculator({
         />
       </div>
 
-      <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3.5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Cost breakdown</p>
-        <dl className="mt-3 space-y-2.5 text-sm">
+      <details className="mt-4 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3.5">
+        <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-500">Cost breakdown</summary>
+        <dl className="mt-3 space-y-2 text-sm">
           <div className="flex items-center justify-between gap-3">
             <dt className="text-slate-500">Material cost</dt>
             <dd className="font-medium text-slate-800">{formatMMK(materialCost, 2)}</dd>
@@ -597,9 +614,9 @@ function PricingCalculator({
             Includes 10% failure buffer and 2× markup
           </div>
         </dl>
-      </div>
+      </details>
 
-      <div className="mt-4 flex items-end justify-between gap-4 rounded-xl bg-slate-950 p-4 text-white sm:p-5">
+      <div className="mt-4 flex items-end justify-between gap-4 rounded-xl bg-slate-950 p-4 text-white">
         <div>
           <p className="text-xs font-medium text-slate-400">Final Estimated Price (MMK)</p>
           <p className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{formatMMK(finalPrice)}</p>
@@ -631,7 +648,7 @@ function NewOrderForm({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+    <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex items-start justify-between gap-4">
         <SectionHeading
           eyebrow="Custom print"
@@ -644,7 +661,7 @@ function NewOrderForm({
       </div>
 
       <form
-        className="mt-6 space-y-4"
+        className="mt-4 space-y-3"
         onSubmit={handleSubmit}
       >
         <div>
@@ -940,6 +957,7 @@ async function readApiResponse(response: Response): Promise<unknown> {
 }
 
 export function POSWorkspace() {
+  const router = useRouter();
   const [spools, setSpools] = useState<Spool[]>([]);
   const [selectedSpoolId, setSelectedSpoolId] = useState<number>(MOCK_MATERIALS[0].id);
   const [inventoryState, setInventoryState] = useState<InventoryState>("loading");
@@ -949,8 +967,8 @@ export function POSWorkspace() {
   const [extraCostInput, setExtraCostInput] = useState("0");
   const [hours, setHours] = useState("6");
   const [minutes, setMinutes] = useState("0");
-  const [activeView, setActiveView] = useState<"pos" | "inventory" | "pnl">("pos");
-  const [addTab, setAddTab] = useState<"custom" | "products" | "manual">("custom");
+  const [activeView, setActiveView] = useState<PosView>("register");
+  const [addTab, setAddTab] = useState<"custom" | "products" | "manual">("products");
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productSearch, setProductSearch] = useState("");
@@ -989,6 +1007,7 @@ export function POSWorkspace() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState("");
+  const [onlineOrderCount, setOnlineOrderCount] = useState(0);
   const [newOrderNotice, setNewOrderNotice] = useState("");
   const [unlinkedPrints, setUnlinkedPrints] = useState<UnlinkedPrintRun[]>([]);
   const [syncHealth, setSyncHealth] = useState<SyncHealth | null>(null);
@@ -996,6 +1015,8 @@ export function POSWorkspace() {
   const [syncBusyId, setSyncBusyId] = useState<string | null>(null);
   const [linkTargets, setLinkTargets] = useState<Record<string, string>>({});
   const [syncNow, setSyncNow] = useState(0);
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const [orderEditForm, setOrderEditForm] = useState({
     customerName: "",
@@ -1008,6 +1029,10 @@ export function POSWorkspace() {
   });
   const [orderEditBusy, setOrderEditBusy] = useState(false);
   const noticeTimeout = useRef<number | null>(null);
+
+  const updateOnlineOrderCount = useCallback((count: number) => {
+    setOnlineOrderCount(count);
+  }, []);
 
   const refreshOrderBoard = useCallback(async () => {
     if (!supabase) {
@@ -1792,94 +1817,139 @@ export function POSWorkspace() {
     return `${Math.floor(hoursAgo / 24)}d ago`;
   }
 
+  async function handleSignOut() {
+    if (!supabase) {
+      setSignOutError("Sign out is unavailable because Supabase is not configured.");
+      return;
+    }
+    setSignOutBusy(true);
+    setSignOutError("");
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      router.replace("/");
+      router.refresh();
+    } catch (error) {
+      setSignOutError(error instanceof Error ? error.message : "Unable to sign out.");
+    } finally {
+      setSignOutBusy(false);
+    }
+  }
+
+  const activeViewTitle = POS_VIEWS.find((view) => view.id === activeView)?.label ?? "Register";
+  const activeQueueCount = orders.filter((order) => order.status !== "Completed").length;
+
   return (
-    <main className="min-h-screen bg-[#f6f7f5] px-4 py-6 text-slate-900 sm:px-6 sm:py-8 lg:px-8 print:bg-white print:p-0">
-      <div className="studio-pos-content mx-auto max-w-7xl">
-        {newOrderNotice ? (
-          <div role="status" aria-live="polite" className="mb-5 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-4 text-base font-semibold text-emerald-900 shadow-sm print:hidden">
-            {newOrderNotice}
-          </div>
-        ) : null}
-        <header className="mb-7 flex flex-wrap items-center justify-between gap-4 print:hidden">
-          <Link href="/" className="group inline-flex items-center gap-3" aria-label="Yein Studio home">
-            <BrandLogo className="size-10 rounded-xl shadow-sm" />
-            <span>
-              <span className="block text-sm font-bold tracking-tight text-slate-900">YEIN STUDIO</span>
-              <span className="block text-xs text-slate-500">Production workspace</span>
-            </span>
-          </Link>
-          <div className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-sm ${syncHealth?.printer_online ? "border-emerald-200 bg-white" : "border-slate-200 bg-white"}`}>
-            <span className={`size-2 rounded-full ${syncHealth?.printer_online ? "bg-emerald-500" : "bg-slate-400"}`} />
-            <span className="text-xs font-medium text-slate-600">
-              Studio Sync: {syncHealth?.printer_online ? "Online" : "Offline"}
-              {syncHealth ? ` · ${formatSyncAge(syncHealth.last_synced_at, syncNow)}` : ""}
-            </span>
-          </div>
-        </header>
-
-        <div className="mb-7 print:hidden">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Point of sale</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
-            Production desk<span className="text-violet-500">.</span>
-          </h1>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">
-            Quote custom prints, sell ready-made stock, and manage your catalog.
-          </p>
-        </div>
-
-        <div className="mb-6 flex gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm print:hidden">
-          <button
-            type="button"
-            onClick={() => setActiveView("pos")}
-            aria-pressed={activeView === "pos"}
-            className={`shrink-0 rounded-xl px-4 py-3 text-sm font-semibold ${activeView === "pos" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
-          >
-            POS &amp; Quoting
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView("inventory")}
-            aria-pressed={activeView === "inventory"}
-            className={`shrink-0 rounded-xl px-4 py-3 text-sm font-semibold ${activeView === "inventory" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
-          >
-            Inventory Management
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView("pnl")}
-            aria-pressed={activeView === "pnl"}
-            className={`shrink-0 rounded-xl px-4 py-3 text-sm font-semibold ${activeView === "pnl" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
-          >
-            Profit &amp; Waste (P&amp;L)
-          </button>
-        </div>
-
-        {activeView === "pos" ? (
-          <>
-            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)] print:hidden">
-              <section className="min-w-0">
-                <div className="mb-4 flex gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+    <main className="min-h-screen bg-slate-50 text-slate-900 print:bg-white print:p-0">
+      <div className="studio-pos-content">
+        <div className="min-h-screen lg:flex print:hidden">
+          <aside className="hidden w-56 shrink-0 flex-col bg-slate-950 text-slate-200 lg:sticky lg:top-0 lg:flex lg:h-screen">
+            <Link href="/" className="flex h-16 items-center gap-3 border-b border-white/10 px-5" aria-label="Yein Store home">
+              <BrandLogo className="size-9 rounded-lg" />
+              <span className="text-sm font-black tracking-wide text-white">YEIN POS</span>
+            </Link>
+            <nav aria-label="POS views" className="flex-1 space-y-1 px-3 py-5">
+              {POS_VIEWS.map((view) => {
+                const Icon = view.icon;
+                const badge = view.id === "register"
+                  ? cart.reduce((count, item) => count + item.quantity, 0)
+                  : view.id === "queue"
+                    ? activeQueueCount
+                    : view.id === "orders"
+                      ? onlineOrderCount
+                      : view.id === "inventory"
+                        ? products.length
+                        : 0;
+                return (
                   <button
+                    key={view.id}
                     type="button"
-                    onClick={() => setAddTab("custom")}
-                    aria-pressed={addTab === "custom"}
-                    className={`shrink-0 rounded-xl px-3 py-2.5 text-sm font-semibold ${addTab === "custom" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                    onClick={() => setActiveView(view.id)}
+                    aria-current={activeView === view.id ? "page" : undefined}
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${
+                      activeView === view.id ? "bg-white text-slate-950 shadow-sm" : "text-slate-300 hover:bg-white/10 hover:text-white"
+                    }`}
                   >
-                    Custom 3D Print
+                    <Icon size={18} />
+                    <span className="flex-1">{view.label}</span>
+                    {badge > 0 ? <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-800">{badge}</span> : null}
                   </button>
+                );
+              })}
+            </nav>
+            <div className="space-y-2 border-t border-white/10 p-3">
+              <Link href="/" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white">
+                <Store size={16} /> Storefront <span className="ml-auto">↗</span>
+              </Link>
+              {signOutError ? <p role="alert" className="px-3 text-xs text-rose-300">{signOutError}</p> : null}
+              <button type="button" onClick={() => void handleSignOut()} disabled={signOutBusy} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-50">
+                <LogOut size={16} /> {signOutBusy ? "Signing out…" : "Sign out"}
+              </button>
+            </div>
+          </aside>
+
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-5 print:hidden">
+              <div className="flex min-w-0 items-center gap-3">
+                <BrandLogo className="size-8 rounded-lg lg:hidden" />
+                <span className="truncate text-sm font-bold text-slate-900 lg:text-base">{activeViewTitle}</span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <div className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1.5 ${syncHealth?.printer_online ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}>
+                  <span className={`size-2 rounded-full ${syncHealth?.printer_online ? "bg-emerald-500" : "bg-slate-400"}`} />
+                  <span className="text-[10px] font-semibold text-slate-700 sm:text-xs">
+                    <span className="hidden sm:inline">Studio Sync: </span>
+                    {syncHealth?.printer_online ? "Online" : "Offline"}
+                    {syncHealth ? <span className="hidden sm:inline"> · {formatSyncAge(syncHealth.last_synced_at, syncNow)}</span> : null}
+                  </span>
+                </div>
+                <Link href="/" aria-label="Open storefront" className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:hidden">
+                  <Store size={17} />
+                </Link>
+                <button type="button" aria-label="Sign out" onClick={() => void handleSignOut()} disabled={signOutBusy} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 lg:hidden">
+                  <LogOut size={17} />
+                </button>
+              </div>
+            </header>
+            {newOrderNotice ? (
+              <div role="status" aria-live="polite" className="fixed right-4 top-16 z-40 max-w-sm rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900 shadow-lg print:hidden">
+                {newOrderNotice}
+              </div>
+            ) : null}
+            {signOutError ? (
+              <p role="alert" className="fixed bottom-20 left-4 right-4 z-40 rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 shadow-lg sm:bottom-4 sm:left-auto sm:right-4 sm:max-w-sm print:hidden">
+                {signOutError}
+              </p>
+            ) : null}
+
+            <div className="flex-1 px-4 py-4 pb-24 sm:px-6 lg:px-7 lg:py-6 lg:pb-6 print:p-0">
+              <div className="mx-auto w-full max-w-[1600px]">
+        {activeView === "register" ? (
+          <>
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_390px] print:hidden">
+              <section className="min-w-0">
+                <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
                   <button
                     type="button"
                     onClick={() => setAddTab("products")}
                     aria-pressed={addTab === "products"}
-                    className={`shrink-0 rounded-xl px-3 py-2.5 text-sm font-semibold ${addTab === "products" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                    className={`shrink-0 rounded-lg px-3 py-2.5 text-sm font-semibold ${addTab === "products" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
                   >
-                    Ready-made Stock
+                    Ready-made
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAddTab("custom")}
+                    aria-pressed={addTab === "custom"}
+                    className={`shrink-0 rounded-lg px-3 py-2.5 text-sm font-semibold ${addTab === "custom" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                  >
+                    3D Print Calc
                   </button>
                   <button
                     type="button"
                     onClick={() => setAddTab("manual")}
                     aria-pressed={addTab === "manual"}
-                    className={`shrink-0 rounded-xl px-3 py-2.5 text-sm font-semibold ${addTab === "manual" ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                    className={`shrink-0 rounded-lg px-3 py-2.5 text-sm font-semibold ${addTab === "manual" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
                   >
                     Manual Item
                   </button>
@@ -1939,12 +2009,19 @@ export function POSWorkspace() {
                     ) : filteredProducts.length === 0 ? (
                       <p className="py-8 text-center text-sm text-slate-500">No matching products found.</p>
                     ) : (
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                         {filteredProducts.map((product) => {
                           const cartLine = cart.find((item) => item.productId === product.id);
                           const inCart = cartLine?.quantity ?? 0;
                           return (
-                            <article key={product.id} className="overflow-hidden rounded-xl border border-slate-200">
+                            <button
+                              key={product.id}
+                              type="button"
+                              disabled={product.stock === 0 || inCart >= product.stock || orderComplete}
+                              onClick={() => addProduct(product)}
+                              className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white text-left transition hover:border-violet-300 hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              {inCart > 0 ? <span className="absolute right-2 top-2 z-10 rounded-full bg-violet-600 px-2 py-1 text-[10px] font-bold text-white">{inCart} in cart</span> : null}
                               <div className="relative aspect-[4/3] bg-slate-100">
                                 {isCloudinaryImage(product.image_url) ? (
                                   <Image src={product.image_url} alt={product.name} fill sizes="(max-width: 640px) 100vw, 50vw" className="object-cover" />
@@ -1952,46 +2029,16 @@ export function POSWorkspace() {
                                   <div className="grid h-full place-items-center text-xs text-slate-500">No image</div>
                                 )}
                               </div>
-                              <div className="space-y-2 p-3">
-                                <div className="flex items-start justify-between gap-2">
-                                  <h3 className="text-sm font-semibold text-slate-900">{product.name}</h3>
-                                  <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${product.stock > 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
-                                    Stock: {product.stock}
+                              <div className="space-y-1.5 p-3">
+                                <h3 className="truncate text-sm font-semibold text-slate-900">{product.name}</h3>
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-sm font-bold tabular-nums text-slate-800">{formatMMK(product.price)}</p>
+                                  <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${product.stock > 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
+                                    {product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}
                                   </span>
                                 </div>
-                                <div className="flex items-center justify-between gap-2">
-                                  <p className="text-sm font-semibold text-slate-700">{formatMMK(product.price)}</p>
-                                  <div className="flex items-center gap-2" role="group" aria-label={`${product.name} quantity`}>
-                                    <button
-                                      type="button"
-                                      aria-label={`Decrease ${product.name} quantity`}
-                                      disabled={inCart === 0 || orderComplete}
-                                      onClick={() => {
-                                        if (cartLine) updateQuantity(cartLine, inCart - 1);
-                                      }}
-                                      className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-                                    >
-                                      −
-                                    </button>
-                                    <span className="min-w-14 text-center text-xs font-semibold text-slate-700">
-                                      {inCart} in cart
-                                    </span>
-                                    <button
-                                      type="button"
-                                      aria-label={`Add ${product.name} to cart`}
-                                      disabled={product.stock === 0 || inCart >= product.stock || orderComplete}
-                                      onClick={() => addProduct(product)}
-                                      className="grid size-8 place-items-center rounded-lg bg-slate-900 text-lg font-semibold text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-                                    >
-                                      +
-                                    </button>
-                                  </div>
-                                </div>
-                                {product.stock === 0 && (
-                                  <p className="text-xs font-medium text-rose-600">Out of stock</p>
-                                )}
                               </div>
-                            </article>
+                            </button>
                           );
                         })}
                       </div>
@@ -2082,13 +2129,20 @@ export function POSWorkspace() {
                 )}
               </section>
 
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <section className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100vh-5rem)]">
                 <div className="flex items-start justify-between gap-3">
-                  <SectionHeading eyebrow="Checkout" title="Order cart" description="Review items and prepare the customer receipt." />
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{cart.reduce((count, item) => count + item.quantity, 0)} items</span>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Current ticket</p>
+                    <h2 className="mt-1 text-lg font-bold tracking-tight text-slate-950">Checkout</h2>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{cart.reduce((count, item) => count + item.quantity, 0)} items</span>
+                    <button type="button" disabled={orderComplete || cart.length === 0} onClick={() => setCart([])} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 disabled:opacity-40">Clear</button>
+                  </div>
                 </div>
 
-                <div className="mt-5 space-y-3">
+                <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
+                <div className="max-h-56 space-y-2 overflow-y-auto lg:max-h-64">
                   {cart.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-slate-300 px-3 py-8 text-center text-sm text-slate-500">Your order cart is empty.</p>
                   ) : cart.map((item) => (
@@ -2111,6 +2165,7 @@ export function POSWorkspace() {
                         <span className="w-5 text-center text-sm font-semibold">{item.quantity}</span>
                         <button type="button" aria-label={`Increase ${item.name} quantity`} disabled={orderComplete || (item.productId ? (products.find((p) => p.id === item.productId)?.stock ?? 0) <= item.quantity : false)} onClick={() => updateQuantity(item, item.quantity + 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-50">+</button>
                       </div>
+                      <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-slate-700">{formatMMK(item.price * item.quantity)}</span>
                       <button type="button" aria-label={`Remove ${item.name}`} disabled={orderComplete} onClick={() => updateQuantity(item, 0)} className="grid size-8 place-items-center rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-50"><Trash2 size={16} /></button>
                     </div>
                   ))}
@@ -2150,7 +2205,9 @@ export function POSWorkspace() {
                     ))}
                   </div>
                 </fieldset>
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <details className="mt-3 rounded-xl border border-slate-200 px-3 py-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-slate-600">Handle &amp; Delivery Notes (optional)</summary>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <label className="text-sm font-medium text-slate-700">
                     Social Handle / Account <span className="font-normal text-slate-400">(optional)</span>
                     <input
@@ -2175,29 +2232,32 @@ export function POSWorkspace() {
                       className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
                     />
                   </label>
-                </div>
-                <label className="mt-4 block text-sm font-medium text-slate-700">
-                  Document type
-                  <select value={documentType} disabled={orderComplete} onChange={(event) => setDocumentType(event.target.value as "QUOTATION" | "RECEIPT")} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm">
-                    <option value="QUOTATION">QUOTATION</option>
-                    <option value="RECEIPT">RECEIPT</option>
-                  </select>
-                </label>
+                  </div>
+                </details>
 
-                <label className="mt-4 block text-sm font-medium text-slate-700">
-                  Discount (MMK)
-                  <input
-                    type="number"
-                    min="0"
-                    max={cartTotal}
-                    step="1"
-                    inputMode="numeric"
-                    value={discountInput}
-                    disabled={orderComplete}
-                    onChange={(event) => setDiscountInput(event.target.value)}
-                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
-                  />
-                </label>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Document
+                    <select value={documentType} disabled={orderComplete} onChange={(event) => setDocumentType(event.target.value as "QUOTATION" | "RECEIPT")} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                      <option value="QUOTATION">Quotation</option>
+                      <option value="RECEIPT">Receipt</option>
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Discount (MMK)
+                    <input
+                      type="number"
+                      min="0"
+                      max={cartTotal}
+                      step="1"
+                      inputMode="numeric"
+                      value={discountInput}
+                      disabled={orderComplete}
+                      onChange={(event) => setDiscountInput(event.target.value)}
+                      className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
+                    />
+                  </label>
+                </div>
 
                 <div className="mt-4">
                   <label htmlFor="payment-mode" className="block text-sm font-medium text-slate-700">
@@ -2302,7 +2362,8 @@ export function POSWorkspace() {
                     {shareStatus ? <p role="status" className="mt-2 text-xs text-emerald-800">{shareStatus}</p> : null}
                   </section>
                 ) : null}
-                <div className="mt-4 grid gap-2">
+                </div>
+                <div className="mt-4 grid shrink-0 gap-2">
                   <button type="button" onClick={completeOrder} disabled={orderBusy || orderComplete || cart.length === 0} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300">
                     <Printer size={17} />{orderBusy ? "Saving receipt…" : orderComplete ? documentType === "QUOTATION" ? "Quotation prepared" : "Order saved" : documentType === "QUOTATION" ? "Print Quotation" : "Complete Order"}
                   </button>
@@ -2310,9 +2371,12 @@ export function POSWorkspace() {
                 </div>
               </section>
             </div>
+          </>
+        ) : activeView === "queue" ? (
+          <div className="space-y-6 print:hidden">
             {ordersError ? (
-              <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 print:hidden">
-                Order board: {ordersError}
+              <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
+                Print queue: {ordersError}
               </p>
             ) : null}
             <OrderBoard
@@ -2324,7 +2388,7 @@ export function POSWorkspace() {
               onDelete={deleteOrder}
               loading={ordersLoading}
             />
-            <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <SectionHeading
                   eyebrow="Studio sync"
@@ -2392,8 +2456,49 @@ export function POSWorkspace() {
                 </div>
               )}
             </section>
-          </>
+          </div>
+        ) : activeView === "orders" ? (
+          <section className="print:hidden">
+            <OrdersManager onCountChange={updateOnlineOrderCount} />
+          </section>
         ) : activeView === "inventory" ? (
+          <>
+          <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <SectionHeading eyebrow="Spoolman · live cache" title="Filament stock" description="Read-only spool balance and estimated material cost from the latest sync." />
+              <span className="text-xs font-medium text-slate-500">{spools.length} materials</span>
+            </div>
+            {inventoryState === "fallback" ? (
+              <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-800">
+                Live spool balances are unavailable. Showing fallback pricing defaults only; verify inventory in Spoolman before quoting.
+              </p>
+            ) : null}
+            {spools.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500">
+                No filament stock is available yet. Check the Bambuddy / Spoolman sync.
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {spools.map((spool) => {
+                  const remaining = spool.remainingGrams;
+                  const hasBalance = typeof remaining === "number";
+                  const lowStock = spool.isLowStock ?? (
+                    remaining !== undefined && remaining / Math.max(spool.weightGrams, 1) < 0.2
+                  );
+                  return (
+                    <article key={spool.id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
+                      <span className="size-10 shrink-0 rounded-full border border-slate-200" style={{ backgroundColor: spool.colorHex }} aria-label={`${spool.name} color`} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-slate-900">{spool.name}</p>
+                        <p className="mt-1 text-xs tabular-nums text-slate-500">{hasBalance ? `${Math.round(remaining).toLocaleString()}g remaining` : "Balance unavailable"} · {formatMMK(spool.priceMMK / Math.max(spool.weightGrams, 1), 2)}/g</p>
+                      </div>
+                      {lowStock ? <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800">Low stock</span> : null}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
           <section className="grid items-start gap-5 lg:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)] print:hidden">
             <form onSubmit={handleCreateProduct} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <SectionHeading eyebrow="No-code catalog" title="Add new product" description="Publish a ready-made item without changing application code." />
@@ -2462,6 +2567,7 @@ export function POSWorkspace() {
               {inventoryMessageText ? <p role="status" className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{inventoryMessageText}</p> : null}
             </section>
           </section>
+          </>
         ) : (
           <PnlDashboard />
         )}
@@ -2520,6 +2626,44 @@ export function POSWorkspace() {
           </div>
         ) : null}
 
+              </div>
+            </div>
+            <footer className="mt-auto flex items-center justify-center gap-1.5 px-4 py-4 text-xs text-slate-400 print:hidden">
+              <Printer size={13} />
+              <span>Made for makers</span>
+            </footer>
+          </div>
+          <nav aria-label="POS views" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden print:hidden">
+            {POS_VIEWS.map((view) => {
+              const Icon = view.icon;
+              const badge = view.id === "register"
+                ? cart.reduce((count, item) => count + item.quantity, 0)
+                : view.id === "queue"
+                  ? activeQueueCount
+                  : view.id === "orders"
+                    ? onlineOrderCount
+                    : view.id === "inventory"
+                      ? products.length
+                      : 0;
+              return (
+                <button
+                  key={view.id}
+                  type="button"
+                  onClick={() => setActiveView(view.id)}
+                  aria-current={activeView === view.id ? "page" : undefined}
+                  className={`relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[10px] font-semibold ${
+                    activeView === view.id ? "text-violet-700" : "text-slate-500"
+                  }`}
+                >
+                  <Icon size={18} />
+                  <span>{view.mobileLabel}</span>
+                  {badge > 0 ? <span className="absolute right-1/4 top-1 size-4 rounded-full bg-violet-600 text-[9px] leading-4 text-white">{badge > 9 ? "9+" : badge}</span> : null}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
         <section className="studio-pos-print-container hidden print:block">
           {orderComplete ? (
             <StudioVoucher
@@ -2541,11 +2685,6 @@ export function POSWorkspace() {
             />
           ) : null}
         </section>
-
-        <footer className="mt-8 flex items-center justify-center gap-1.5 pb-2 text-xs text-slate-400 print:hidden">
-          <Printer size={13} />
-          <span>Made for makers</span>
-        </footer>
       </div>
     </main>
   );
