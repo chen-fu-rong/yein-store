@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { BrandLogo } from "@/components/brand-logo";
 import { PnlDashboard } from "@/components/pos/pnl-dashboard";
+import { StudioVoucher, type StudioVoucherItem } from "@/components/studio-voucher";
 import { supabase } from "@/lib/supabase/client";
 import { playOrderNotificationChime } from "@/lib/order-notifications";
 import {
@@ -112,6 +113,24 @@ const ORDER_SOURCES: { value: OrderSource; label: string }[] = [
 
 function getOrderSourceLabel(source: OrderSource) {
   return source === "walk_in" ? "Walk-in" : source.charAt(0).toUpperCase() + source.slice(1);
+}
+
+function getYangonDate(value: Date) {
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Yangon",
+  }).format(value);
+}
+
+function getQuotationNumber(value: Date) {
+  const date = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Yangon",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(value).replaceAll("-", "");
+  return `QT-${date}`;
 }
 
 const statusStyles: Record<OrderStatus, { dot: string; badge: string }> = {
@@ -780,7 +799,7 @@ function OrderBoard({
   ];
 
   return (
-    <section className="mt-8">
+    <section className="mt-8 print:hidden">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <SectionHeading
           eyebrow="Live workflow"
@@ -1202,6 +1221,20 @@ export function POSWorkspace() {
         ? customPaidValue
         : 0;
   const balanceDue = Math.max(0, netTotal - paidAmount);
+  const voucherDate = receiptDate ? getYangonDate(new Date(receiptDate)) : getYangonDate(new Date());
+  const voucherNumber = createdOrder?.code
+    ?? getQuotationNumber(receiptDate ? new Date(receiptDate) : new Date());
+  const voucherItems: StudioVoucherItem[] = cart.map((item) => ({
+    name: item.name,
+    quantity: item.quantity,
+    unitPrice: item.price,
+    category: item.kind === "custom" ? "Custom 3D Print" : item.kind === "product" ? "Ready-made" : "Manual",
+  }));
+  const voucherPaymentStatus = paidAmount >= netTotal
+    ? "verified"
+    : paidAmount > 0
+      ? "deposit_paid"
+      : "pending";
   const filteredProducts = products.filter((product) =>
     product.name.toLowerCase().includes(productSearch.trim().toLowerCase()),
   );
@@ -1401,7 +1434,7 @@ export function POSWorkspace() {
 
     if (documentType === "QUOTATION") {
       setOrderError("");
-      setReceiptDate(new Date().toLocaleString());
+      setReceiptDate(new Date().toISOString());
       setOrderComplete(true);
       window.requestAnimationFrame(() => window.print());
       return;
@@ -1460,7 +1493,7 @@ export function POSWorkspace() {
           return purchased ? { ...product, stock: product.stock - purchased } : product;
         }),
       );
-      setReceiptDate(new Date().toLocaleString());
+      setReceiptDate(new Date().toISOString());
       setCreatedOrder({ id: data.id, code: data.order_code });
       setShareStatus("");
       setOrderComplete(true);
@@ -1620,7 +1653,7 @@ export function POSWorkspace() {
 
   return (
     <main className="min-h-screen bg-[#f6f7f5] px-4 py-6 text-slate-900 sm:px-6 sm:py-8 lg:px-8 print:bg-white print:p-0">
-      <div className="mx-auto max-w-7xl">
+      <div className="studio-pos-content mx-auto max-w-7xl">
         {newOrderNotice ? (
           <div role="status" aria-live="polite" className="mb-5 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-4 text-base font-semibold text-emerald-900 shadow-sm print:hidden">
             {newOrderNotice}
@@ -2137,7 +2170,7 @@ export function POSWorkspace() {
               </section>
             </div>
             {ordersError ? (
-              <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
+              <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 print:hidden">
                 Order board: {ordersError}
               </p>
             ) : null}
@@ -2282,53 +2315,26 @@ export function POSWorkspace() {
           <PnlDashboard />
         )}
 
-        <section className="hidden print:block">
-          <div className="mx-auto max-w-2xl p-8 text-black">
-            <header className="border-b-2 border-black pb-4 text-center">
-              <BrandLogo variant="light" className="mx-auto mb-2 size-14 rounded-xl" />
-              <h1 className="text-2xl font-bold">YEIN STORE</h1>
-              <p className="mt-2 text-lg font-semibold">{documentType}</p>
-            </header>
-            <div className="my-5 grid grid-cols-2 gap-2 text-sm">
-              <p><strong>Customer:</strong> {customerName}</p>
-              <p><strong>Phone:</strong> {customerPhone || "—"}</p>
-              <p><strong>Source:</strong> {getOrderSourceLabel(orderSource)}</p>
-              {customerHandle ? <p><strong>Account:</strong> {customerHandle}</p> : null}
-              {customerAddress ? <p className="col-span-2"><strong>Delivery / Notes:</strong> {customerAddress}</p> : null}
-              <p><strong>Date:</strong> {receiptDate || "—"}</p>
-            </div>
-            <table className="w-full border-collapse text-sm">
-              <thead><tr className="border-y border-black"><th className="py-2 text-left">Item</th><th className="py-2 text-right">Qty</th><th className="py-2 text-right">Unit price</th><th className="py-2 text-right">Total</th></tr></thead>
-              <tbody>{cart.map((item) => <tr key={item.id} className="border-b border-slate-300"><td className="py-2">{item.name}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{formatMMK(item.price)}</td><td className="py-2 text-right">{formatMMK(item.price * item.quantity)}</td></tr>)}</tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={3} className="pt-3 text-right">Subtotal</td>
-                  <td className="pt-3 text-right">{formatMMK(cartTotal)}</td>
-                </tr>
-                <tr>
-                  <td colSpan={3} className="py-1 text-right">Discount</td>
-                  <td className="py-1 text-right">−{formatMMK(appliedDiscount)}</td>
-                </tr>
-                <tr className="border-t border-black">
-                  <td colSpan={3} className="py-3 text-right font-bold">NET TOTAL</td>
-                  <td className="py-3 text-right font-bold">{formatMMK(netTotal)}</td>
-                </tr>
-                {documentType === "RECEIPT" ? (
-                  <>
-                    <tr>
-                      <td colSpan={3} className="py-1 text-right">Paid</td>
-                      <td className="py-1 text-right">{formatMMK(paidAmount)}</td>
-                    </tr>
-                    <tr>
-                      <td colSpan={3} className="py-1 text-right">Balance Due</td>
-                      <td className="py-1 text-right">{formatMMK(balanceDue)}</td>
-                    </tr>
-                  </>
-                ) : null}
-              </tfoot>
-            </table>
-            <p className="mt-8 text-center text-xs">Thank you for choosing Yein Store.</p>
-          </div>
+        <section className="studio-pos-print-container hidden print:block">
+          {orderComplete ? (
+            <StudioVoucher
+              documentType={documentType}
+              documentNumber={voucherNumber}
+              date={voucherDate}
+              customerName={customerName}
+              customerPhone={customerPhone}
+              customerHandle={customerHandle}
+              orderSource={getOrderSourceLabel(orderSource)}
+              customerAddress={customerAddress}
+              items={voucherItems}
+              subtotal={cartTotal}
+              discount={appliedDiscount}
+              total={netTotal}
+              paidAmount={paidAmount}
+              balanceDue={balanceDue}
+              paymentStatus={voucherPaymentStatus}
+            />
+          ) : null}
         </section>
 
         <footer className="mt-8 flex items-center justify-center gap-1.5 pb-2 text-xs text-slate-400 print:hidden">

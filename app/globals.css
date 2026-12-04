@@ -40,3 +40,31 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .studio-pos-content > * {
+    display: none !important;
+  }
+
+  .studio-pos-content > .studio-pos-print-container {
+    display: block !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .studio-voucher {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
