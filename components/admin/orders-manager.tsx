@@ -214,9 +214,19 @@ export function OrdersManager({
         if (productItems.length === 0) {
           throw new Error("This ready-made order has no stock items to verify.");
         }
+        const {
+          data: { session },
+          error: sessionError,
+        } = await client.auth.getSession();
+        if (sessionError) throw sessionError;
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (session?.access_token) {
+          headers.Authorization = `Bearer ${session.access_token}`;
+        }
         const response = await fetch("/api/admin/products/complete", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          headers,
           body: JSON.stringify({ orderId, items: productItems }),
         });
         const result = (await response.json()) as { error?: string };

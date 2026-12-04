@@ -216,6 +216,12 @@ export async function POST(request: Request) {
         text: message,
         parse_mode: "HTML",
         disable_web_page_preview: true,
+        reply_markup: {
+          inline_keyboard: [[
+            { text: "✅ Accept Payment", callback_data: `order_approve:${receipt.id}` },
+            { text: "❌ Decline", callback_data: `order_decline:${receipt.id}` },
+          ]],
+        },
       }),
       signal: AbortSignal.timeout(10_000),
     });

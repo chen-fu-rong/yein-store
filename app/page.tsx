@@ -1,7 +1,5 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Button } from "@/components/ui/button";
-import { Gallery } from "@/components/gallery";
 import { PrintQuoteCalculator } from "@/components/print-quote-calculator";
 import { createClient } from "@/lib/supabase/server";
 
@@ -36,7 +34,8 @@ export default async function Home() {
     const { data: products, error } = await supabase
       .from("products")
       .select("id, name, description, price, stock, image_url")
-      .order("name", { ascending: true });
+      .order("name", { ascending: true })
+      .limit(6);
 
     if (error) {
       console.warn("Unable to fetch storefront products:", error.message);
@@ -47,54 +46,52 @@ export default async function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <section className="mx-auto max-w-7xl px-6 py-16">
-        <div className="mb-10 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <main className="bg-white">
+      <section className="bg-slate-950 text-white">
+        <div className="mx-auto max-w-7xl px-6 py-20 sm:py-28">
+          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">
+            3D printing studio · Yangon
+          </p>
+          <h1 className="max-w-3xl text-4xl font-bold tracking-tight sm:text-6xl">
+            Thoughtful prints, made for you.
+          </h1>
+          <p className="mt-5 max-w-xl text-base leading-7 text-slate-300 sm:text-lg">
+            Discover ready-made pieces or bring your own idea to life with custom 3D printing.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link
+              href="/store"
+              className="rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-slate-200"
+            >
+              Browse Store
+            </Link>
+            <Link
+              href="/#quote-calculator-title"
+              className="rounded-xl border border-slate-600 px-5 py-3 text-sm font-semibold text-white transition hover:border-slate-400 hover:bg-white/5"
+            >
+              Get Print Quote
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-6 py-16 sm:py-20">
+        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-              3D printing studio
-            </p>
-            <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-              Ready-made prints, custom-made possibilities.
-            </h1>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">The store</p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+              Featured pieces
+            </h2>
           </div>
-
-          <Link href="#quote-calculator-title">
-            <Button>Request a custom print</Button>
+          <Link href="/store" className="text-sm font-semibold text-slate-700 hover:text-slate-950">
+            View all in Store →
           </Link>
-        </div>
-
-        <PrintQuoteCalculator />
-
-        <div className="mb-12 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Products</p>
-            <p className="mt-2 text-3xl font-bold text-slate-900">{productList.length}</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Multi-color FDM</p>
-            <p className="mt-2 text-3xl font-bold text-slate-900">4K</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Custom prints</p>
-            <p className="mt-2 text-3xl font-bold text-slate-900">24h</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Verified orders</p>
-            <p className="mt-2 text-3xl font-bold text-slate-900">100%</p>
-          </div>
-        </div>
-
-        <Gallery />
-
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold text-slate-900">Featured catalog</h2>
         </div>
 
         {productList.length === 0 ? (
           <div
             role={catalogUnavailable ? "status" : undefined}
-            className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"
+            className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center"
           >
             {catalogUnavailable ? (
               <>
@@ -104,26 +101,25 @@ export default async function Home() {
                 </p>
               </>
             ) : (
-              <p className="text-slate-600">
-                No products are available yet. Add rows in Supabase to populate this storefront.
-              </p>
+              <p className="text-slate-600">New pieces are on the way. Check back soon.</p>
             )}
           </div>
         ) : (
-          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {productList.map((product) => (
-              <article
+              <Link
+                href="/store"
                 key={product.id}
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-md"
+                className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:shadow-lg"
               >
-                <div className="relative h-64 overflow-hidden bg-slate-100">
+                <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
                   {isCloudinaryUrl(product.image_url) ? (
                     <Image
                       src={product.image_url}
                       alt={product.name}
                       fill
-                      sizes="(max-width: 768px) 100vw, 33vw"
-                      className="object-cover"
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      className="object-cover transition duration-300 group-hover:scale-[1.03]"
                     />
                   ) : (
                     <div className="flex h-full items-center justify-center text-sm text-slate-500">
@@ -131,33 +127,48 @@ export default async function Home() {
                     </div>
                   )}
                 </div>
-
-                <div className="space-y-4 p-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${product.stock > 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
-                      {product.stock > 0 ? `In Stock: ${product.stock} left` : "Out of Stock"}
+                <div className="p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="font-semibold text-slate-950">{product.name}</h3>
+                    <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">
+                      {formatPrice(product.price)}
                     </span>
-                    <p className="text-lg font-bold text-slate-900">{formatPrice(product.price)}</p>
                   </div>
-
-                  <div>
-                    <h3 className="text-xl font-semibold text-slate-900">{product.name}</h3>
-                    <p className="mt-2 line-clamp-3 text-sm text-slate-600">
-                      {product.description ?? "A handcrafted 3D printed item made for everyday use."}
-                    </p>
-                  </div>
-
-                  <div className="flex gap-3">
-                    <Link href="/store" className="flex-1">
-                      <Button className="w-full">Order options</Button>
-                    </Link>
-                  </div>
+                  <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-5 text-slate-600">
+                    {product.description || "A thoughtfully designed 3D printed piece."}
+                  </p>
+                  <p className={`mt-4 text-xs font-semibold ${product.stock > 0 ? "text-emerald-700" : "text-slate-500"}`}>
+                    {product.stock > 0 ? "Ready to order" : "Made to order"}
+                  </p>
                 </div>
-              </article>
+              </Link>
             ))}
           </div>
         )}
       </section>
+
+      <section className="bg-slate-50 px-6 py-16 sm:py-20">
+        <div className="mx-auto max-w-5xl">
+          <PrintQuoteCalculator />
+        </div>
+      </section>
+
+      <footer className="border-t border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-6 py-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+          <p className="font-medium text-slate-700">Yein Studio · Yangon</p>
+          <p>
+            Telegram{" "}
+            <a href="https://t.me/applingg" className="font-medium text-slate-700 hover:text-slate-950">
+              @applingg
+            </a>
+            <span className="mx-2 text-slate-300">·</span>
+            Viber{" "}
+            <a href="tel:095104519" className="font-medium text-slate-700 hover:text-slate-950">
+              095104519
+            </a>
+          </p>
+        </div>
+      </footer>
     </main>
   );
 }

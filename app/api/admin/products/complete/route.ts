@@ -5,7 +5,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export async function POST(request: Request) {
-  const { supabase, error } = await getAdminClient();
+  const { supabase, error } = await getAdminClient(request);
   if (error) return Response.json({ error: error.message }, { status: error.status });
 
   let body: unknown;
