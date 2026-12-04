@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
+import { ExpensesManager, type ExpensePeriod } from "@/components/pos/expenses-manager";
 
-type Period = 1 | 30 | null;
+type Period = ExpensePeriod;
 
 type RecentOrder = {
   order_code: string;
@@ -24,6 +25,12 @@ type SourceSummary = {
   net_profit: number;
 };
 
+type ExpenseCategorySummary = {
+  category: string;
+  total_mmk: number;
+  count: number;
+};
+
 type PnlSummary = {
   total_revenue: number;
   total_collected: number;
@@ -32,12 +39,16 @@ type PnlSummary = {
   total_power_wear_cost: number;
   total_extra_cost: number;
   total_failed_waste: number;
+  total_operating_expenses: number;
+  total_stock_purchases: number;
+  gross_profit: number;
   net_profit: number;
   order_count: number;
   completed_runs: number;
   failed_runs: number;
   recent_orders: RecentOrder[];
   by_source: SourceSummary[];
+  expenses_by_category: ExpenseCategorySummary[];
 };
 
 const periodOptions: { label: string; value: Period }[] = [
@@ -56,7 +67,12 @@ function finiteNumber(value: unknown) {
 }
 
 function parseSummary(value: unknown): PnlSummary | null {
-  if (!isRecord(value) || !Array.isArray(value.recent_orders) || !Array.isArray(value.by_source)) return null;
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.recent_orders) ||
+    !Array.isArray(value.by_source) ||
+    !Array.isArray(value.expenses_by_category)
+  ) return null;
   const numberFields = [
     "total_revenue",
     "total_collected",
@@ -65,6 +81,9 @@ function parseSummary(value: unknown): PnlSummary | null {
     "total_power_wear_cost",
     "total_extra_cost",
     "total_failed_waste",
+    "total_operating_expenses",
+    "total_stock_purchases",
+    "gross_profit",
     "net_profit",
     "order_count",
     "completed_runs",
@@ -129,6 +148,15 @@ function parseSummary(value: unknown): PnlSummary | null {
     });
   }
 
+  const expensesByCategory: ExpenseCategorySummary[] = [];
+  for (const entry of value.expenses_by_category) {
+    if (!isRecord(entry)) return null;
+    const total = finiteNumber(entry.total_mmk);
+    const count = finiteNumber(entry.count);
+    if (typeof entry.category !== "string" || total === null || count === null) return null;
+    expensesByCategory.push({ category: entry.category, total_mmk: total, count });
+  }
+
   return {
     total_revenue: numbers[0] ?? 0,
     total_collected: numbers[1] ?? 0,
@@ -137,12 +165,16 @@ function parseSummary(value: unknown): PnlSummary | null {
     total_power_wear_cost: numbers[4] ?? 0,
     total_extra_cost: numbers[5] ?? 0,
     total_failed_waste: numbers[6] ?? 0,
-    net_profit: numbers[7] ?? 0,
-    order_count: numbers[8] ?? 0,
-    completed_runs: numbers[9] ?? 0,
-    failed_runs: numbers[10] ?? 0,
+    total_operating_expenses: numbers[7] ?? 0,
+    total_stock_purchases: numbers[8] ?? 0,
+    gross_profit: numbers[9] ?? 0,
+    net_profit: numbers[10] ?? 0,
+    order_count: numbers[11] ?? 0,
+    completed_runs: numbers[12] ?? 0,
+    failed_runs: numbers[13] ?? 0,
     recent_orders: recentOrders,
     by_source: sourceSummaries,
+    expenses_by_category: expensesByCategory,
   };
 }
 
@@ -212,7 +244,7 @@ export function PnlDashboard() {
     void Promise.resolve().then(loadSummary);
   }, [loadSummary]);
 
-  const totalCosts = summary
+  const productionCost = summary
     ? summary.total_filament_cost + summary.total_power_wear_cost + summary.total_extra_cost
     : 0;
   const profitMargin = summary && summary.total_revenue > 0
@@ -256,29 +288,57 @@ export function PnlDashboard() {
               detail={`${summary.order_count} orders in period`}
             />
             <KpiCard
-              label="Collected vs. Outstanding"
-              value={formatMMK(summary.total_collected)}
-              detail={`${formatMMK(summary.total_outstanding)} balance due`}
-              color="text-emerald-700"
+              label="Production Cost (COGS)"
+              value={formatMMK(productionCost)}
+              detail={`Filament ${formatMMK(summary.total_filament_cost)} · Power/wear ${formatMMK(summary.total_power_wear_cost)} · Extra ${formatMMK(summary.total_extra_cost)} · Waste ${formatMMK(summary.total_failed_waste)}`}
+              color="text-amber-800"
             />
             <KpiCard
-              label="Total Costs"
-              value={formatMMK(totalCosts)}
-              detail={`Filament ${formatMMK(summary.total_filament_cost)} · Power/wear ${formatMMK(summary.total_power_wear_cost)} · Extra ${formatMMK(summary.total_extra_cost)}`}
+              label="Operating Expenses"
+              value={formatMMK(summary.total_operating_expenses)}
+              detail={`Collected ${formatMMK(summary.total_collected)} · Outstanding ${formatMMK(summary.total_outstanding)}`}
+              color="text-orange-700"
             />
             <KpiCard
-              label="Failed Print Waste"
-              value={formatMMK(summary.total_failed_waste)}
-              detail={`${summary.failed_runs} failed/cancelled runs · ${summary.completed_runs} completed`}
-              color="text-rose-700"
+              label="Gross Profit"
+              value={formatMMK(summary.gross_profit)}
+              detail="Revenue less production costs (COGS)"
+              color={summary.gross_profit >= 0 ? "text-emerald-700" : "text-rose-700"}
             />
             <KpiCard
-              label="Net Profit & Margin"
+              label="True Net Profit"
               value={formatMMK(summary.net_profit)}
-              detail={`${profitMargin.toFixed(1)}% margin`}
+              detail={`${profitMargin.toFixed(1)}% margin after operating expenses`}
               color={summary.net_profit >= 0 ? "text-emerald-700" : "text-rose-700"}
             />
           </div>
+
+          {summary.total_stock_purchases > 0 ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              Stock Purchases (Cash-Out): <strong>{formatMMK(summary.total_stock_purchases)}</strong>
+              <span className="ml-1">· excluded from P&amp;L because filament is expensed per print via Spoolman.</span>
+            </p>
+          ) : null}
+
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-100 px-5 py-4">
+              <h3 className="text-sm font-semibold text-slate-900">Operating Expenses by Category</h3>
+            </div>
+            {summary.expenses_by_category.length ? (
+              <div className="flex flex-wrap gap-2 p-4">
+                {summary.expenses_by_category.map((item) => (
+                  <span key={item.category} className="rounded-full bg-slate-100 px-3 py-1.5 text-xs text-slate-700">
+                    <span className="font-semibold">{item.category.replaceAll("_", " ")}</span>
+                    <span className="ml-1.5 text-slate-500">{item.count} · {formatMMK(item.total_mmk)}</span>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="px-5 py-5 text-xs text-slate-500">No operating expenses recorded in this period.</p>
+            )}
+          </section>
+
+          <ExpensesManager period={period} onRefreshSummary={loadSummary} />
 
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-100 px-5 py-4">
