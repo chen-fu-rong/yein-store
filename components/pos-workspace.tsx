@@ -8,6 +8,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { OrdersManager } from "@/components/admin/orders-manager";
 import { PnlDashboard } from "@/components/pos/pnl-dashboard";
 import { StudioVoucher, type StudioVoucherItem } from "@/components/studio-voucher";
+import { notifyGoogleSheetsSync } from "@/lib/google-sheets-sync-client";
 import { supabase } from "@/lib/supabase/client";
 import { playOrderNotificationChime } from "@/lib/order-notifications";
 import {
@@ -1629,6 +1630,7 @@ export function POSWorkspace() {
       setCreatedOrder({ id: data.id, code: data.order_code });
       setShareStatus("");
       setOrderComplete(true);
+      notifyGoogleSheetsSync();
       await refreshOrderBoard();
     } catch (error) {
       setOrderError(getOrderWorkflowError(error, "Unable to save this order."));
@@ -1708,6 +1710,7 @@ export function POSWorkspace() {
         setOrdersError(error.message);
         return;
       }
+      notifyGoogleSheetsSync();
       await refreshOrderBoard();
     } catch (error) {
       setOrdersError(error instanceof Error ? error.message : "Unable to record the payment.");
@@ -1758,6 +1761,7 @@ export function POSWorkspace() {
         p_paid_amount: paidAmount,
       });
       if (error) throw error;
+      notifyGoogleSheetsSync();
       setEditingOrder(null);
       await refreshOrderBoard();
     } catch (error) {
@@ -1780,6 +1784,7 @@ export function POSWorkspace() {
     try {
       const { error } = await supabase.rpc("delete_pos_order", { p_order_id: order.id });
       if (error) throw error;
+      notifyGoogleSheetsSync();
       await Promise.all([refreshOrderBoard(), refreshStudioSync()]);
     } catch (error) {
       setOrdersError(error instanceof Error ? error.message : "Unable to delete the order.");

@@ -3,6 +3,8 @@ import {
   parseStudioPrintRun,
   upsertStudioPrintRun,
 } from "@/lib/studio-sync";
+import { syncToGoogleSheets } from "@/lib/google-sheets-sync";
+import { getServiceRoleClient } from "@/lib/supabase/service-role";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -73,6 +75,10 @@ export async function POST(request: Request) {
 
   try {
     const result = await upsertStudioPrintRun(normalized, "webhook");
+    const serviceClient = getServiceRoleClient();
+    void syncToGoogleSheets(serviceClient, { period: "all" }).catch((syncError: unknown) => {
+      console.warn("Google Sheets sync after Bambuddy webhook failed:", syncError);
+    });
     return Response.json({ ok: true, run: result });
   } catch (error) {
     console.error("Bambuddy webhook sync failed:", error);

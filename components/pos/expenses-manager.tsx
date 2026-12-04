@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Pencil } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { notifyGoogleSheetsSync } from "@/lib/google-sheets-sync-client";
 
-export type ExpensePeriod = 1 | 30 | null;
+export type ExpensePeriod = "today" | "30d" | "month" | "all";
 export type ExpenseCategory =
   | "packaging"
   | "spare_parts"
@@ -61,10 +62,17 @@ function getYangonDate(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function getPeriodStart(period: ExpensePeriod) {
-  if (period === null) return null;
+function getNextMonth(month: string) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const next = new Date(Date.UTC(year, monthNumber, 1));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-01`;
+}
+
+function getPeriodStart(period: ExpensePeriod, month: string) {
+  if (period === "all") return null;
+  if (period === "month") return `${month}-01`;
   const now = new Date();
-  if (period === 1) return getYangonDate(now);
+  if (period === "today") return getYangonDate(now);
   return getYangonDate(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
 }
 
@@ -113,9 +121,11 @@ function formatExpenseDate(value: string) {
 
 export function ExpensesManager({
   period,
+  month,
   onRefreshSummary,
 }: {
   period: ExpensePeriod;
+  month: string;
   onRefreshSummary: () => Promise<void>;
 }) {
   const [expenseDate, setExpenseDate] = useState(() => getYangonDate(new Date()));
@@ -146,8 +156,9 @@ export function ExpensesManager({
         .select("id, expense_date, category, title, amount_mmk, vendor, notes")
         .order("expense_date", { ascending: false })
         .order("created_at", { ascending: false });
-      const periodStart = getPeriodStart(period);
+      const periodStart = getPeriodStart(period, month);
       if (periodStart) query = query.gte("expense_date", periodStart);
+      if (period === "month") query = query.lt("expense_date", getNextMonth(month));
       const { data, error: queryError } = await query;
       if (queryError) throw new Error(queryError.message);
       setExpenses(parseExpenses(data));
@@ -156,7 +167,7 @@ export function ExpensesManager({
     } finally {
       setLoading(false);
     }
-  }, [period]);
+  }, [period, month]);
 
   useEffect(() => {
     void Promise.resolve().then(loadExpenses);
@@ -190,6 +201,7 @@ export function ExpensesManager({
         created_by: userData.user?.id ?? null,
       });
       if (insertError) throw new Error(insertError.message);
+      notifyGoogleSheetsSync();
       setTitle("");
       setAmount("");
       setVendor("");
@@ -216,6 +228,7 @@ export function ExpensesManager({
         .delete()
         .eq("id", expense.id);
       if (deleteError) throw new Error(deleteError.message);
+      notifyGoogleSheetsSync();
       await Promise.all([loadExpenses(), onRefreshSummary()]);
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Unable to delete expense.");
@@ -247,6 +260,7 @@ export function ExpensesManager({
         })
         .eq("id", editingExpense.id);
       if (updateError) throw new Error(updateError.message);
+      notifyGoogleSheetsSync();
       setEditingExpense(null);
       await Promise.all([loadExpenses(), onRefreshSummary()]);
     } catch (updateError) {

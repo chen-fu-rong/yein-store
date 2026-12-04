@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { notifyGoogleSheetsSync } from "@/lib/google-sheets-sync-client";
 import { ExpensesManager, type ExpensePeriod } from "@/components/pos/expenses-manager";
 
 type Period = ExpensePeriod;
@@ -60,10 +61,23 @@ type PnlSummary = {
 };
 
 const periodOptions: { label: string; value: Period }[] = [
-  { label: "Today", value: 1 },
-  { label: "30 Days", value: 30 },
-  { label: "All Time", value: null },
+  { label: "Today", value: "today" },
+  { label: "30 Days", value: "30d" },
+  { label: "Month", value: "month" },
+  { label: "All Time", value: "all" },
 ];
+
+function getCurrentYangonMonth() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Yangon",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  if (!year || !month) throw new Error("Unable to determine the current Yangon month.");
+  return `${year}-${month}`;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -237,7 +251,8 @@ function KpiCard({
 }
 
 export function PnlDashboard() {
-  const [period, setPeriod] = useState<Period>(30);
+  const [period, setPeriod] = useState<Period>("30d");
+  const [month, setMonth] = useState(getCurrentYangonMonth);
   const [summary, setSummary] = useState<PnlSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -252,21 +267,31 @@ export function PnlDashboard() {
     paidAmount: "0",
   });
   const [orderEditBusy, setOrderEditBusy] = useState(false);
+  const [sheetsBusy, setSheetsBusy] = useState(false);
+  const [sheetsNotice, setSheetsNotice] = useState("");
 
   const loadSummary = useCallback(async () => {
-    if (!supabase) {
-      setError("Supabase is not configured. Financial reports are unavailable.");
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     setError("");
     try {
-      const { data, error: rpcError } = await supabase.rpc("get_studio_pnl_summary", {
-        p_days: period,
+      const params = new URLSearchParams({ period });
+      if (period === "month") params.set("month", month);
+      const response = await fetch(`/api/admin/reports?${params.toString()}`, { cache: "no-store" });
+      const data: unknown = await response.json();
+      if (!response.ok) {
+        const message =
+          isRecord(data) && typeof data.error === "string"
+            ? data.error
+            : "Unable to load the financial report.";
+        throw new Error(message);
+      }
+      if (!isRecord(data) || !isRecord(data.summary) || !Array.isArray(data.orders)) {
+        throw new Error("The financial report returned an invalid response.");
+      }
+      const parsed = parseSummary({
+        ...data.summary,
+        recent_orders: data.orders.slice(0, 15),
       });
-      if (rpcError) throw new Error(rpcError.message);
-      const parsed = parseSummary(data);
       if (!parsed) throw new Error("The financial report returned an invalid response.");
       setSummary(parsed);
     } catch (loadError) {
@@ -274,7 +299,7 @@ export function PnlDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [period]);
+  }, [period, month]);
 
   useEffect(() => {
     void Promise.resolve().then(loadSummary);
@@ -324,6 +349,7 @@ export function PnlDashboard() {
         p_paid_amount: paidAmount,
       });
       if (rpcError) throw new Error(rpcError.message);
+      notifyGoogleSheetsSync();
       setEditingOrder(null);
       await loadSummary();
     } catch (saveError) {
@@ -342,6 +368,7 @@ export function PnlDashboard() {
     try {
       const { error: rpcError } = await supabase.rpc("delete_pos_order", { p_order_id: order.id });
       if (rpcError) throw new Error(rpcError.message);
+      notifyGoogleSheetsSync();
       await loadSummary();
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Unable to delete the order.");
@@ -354,6 +381,35 @@ export function PnlDashboard() {
   const profitMargin = summary && summary.total_revenue > 0
     ? (summary.net_profit / summary.total_revenue) * 100
     : 0;
+  const exportParams = new URLSearchParams({ period });
+  if (period === "month") exportParams.set("month", month);
+
+  async function syncGoogleSheets() {
+    setSheetsBusy(true);
+    setSheetsNotice("");
+    try {
+      const response = await fetch("/api/admin/reports/sync-sheets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ period, ...(period === "month" ? { month } : {}) }),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok || !isRecord(result) || result.ok !== true) {
+        throw new Error(
+          isRecord(result) && typeof result.error === "string"
+            ? result.error
+            : "Unable to sync Google Sheets.",
+        );
+      }
+      const orderCount = finiteNumber(result.orders) ?? 0;
+      const expenseCount = finiteNumber(result.expenses) ?? 0;
+      setSheetsNotice(`Synced ${orderCount} orders & ${expenseCount} expenses to Google Sheets.`);
+    } catch (syncError) {
+      setSheetsNotice(syncError instanceof Error ? syncError.message : "Unable to sync Google Sheets.");
+    } finally {
+      setSheetsBusy(false);
+    }
+  }
 
   return (
     <section className="space-y-6 print:hidden">
@@ -363,24 +419,65 @@ export function PnlDashboard() {
           <h2 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Profit &amp; Waste (P&amp;L)</h2>
           <p className="mt-1 text-sm text-slate-500">Revenue, collections, production costs, and failed print waste.</p>
         </div>
-        <div className="flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm" aria-label="Report period">
-          {periodOptions.map((option) => (
-            <button
-              key={option.label}
-              type="button"
-              aria-pressed={period === option.value}
-              onClick={() => setPeriod(option.value)}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold ${
-                period === option.value ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm" aria-label="Report period">
+            {periodOptions.map((option) => (
+              <button
+                key={option.label}
+                type="button"
+                aria-pressed={period === option.value}
+                onClick={() => setPeriod(option.value)}
+                className={`rounded-lg px-3 py-2 text-xs font-semibold ${
+                  period === option.value ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {period === "month" ? (
+            <label className="sr-only" htmlFor="pnl-report-month">Report month</label>
+          ) : null}
+          {period === "month" ? (
+            <input
+              id="pnl-report-month"
+              type="month"
+              value={month}
+              onChange={(event) => setMonth(event.target.value || getCurrentYangonMonth())}
+              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm"
+            />
+          ) : null}
+          <a
+            href={`/api/admin/reports/excel?${exportParams.toString()}`}
+            download
+            className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+          >
+            Export Excel (.xlsx)
+          </a>
+          <button
+            type="button"
+            onClick={() => void syncGoogleSheets()}
+            disabled={sheetsBusy}
+            className="inline-flex h-10 items-center rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white shadow-sm hover:bg-slate-700 disabled:cursor-wait disabled:opacity-60"
+          >
+            {sheetsBusy ? "Syncing…" : "Sync Google Sheets"}
+          </button>
         </div>
       </div>
 
       {error ? <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p> : null}
+      {sheetsNotice ? (
+        <p
+          role={sheetsNotice.startsWith("Synced ") ? "status" : "alert"}
+          className={`rounded-xl border px-4 py-3 text-sm ${
+            sheetsNotice.startsWith("Synced ")
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-rose-200 bg-rose-50 text-rose-700"
+          }`}
+        >
+          {sheetsNotice}
+        </p>
+      ) : null}
       {loading && !summary ? (
         <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading financial summary…</p>
       ) : summary ? (
@@ -442,7 +539,7 @@ export function PnlDashboard() {
             )}
           </section>
 
-          <ExpensesManager period={period} onRefreshSummary={loadSummary} />
+          <ExpensesManager period={period} month={month} onRefreshSummary={loadSummary} />
 
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-100 px-5 py-4">

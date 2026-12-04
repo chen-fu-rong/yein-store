@@ -4,6 +4,7 @@ import {
   parseStudioPrintRun,
   upsertStudioPrintRun,
 } from "@/lib/studio-sync";
+import { syncToGoogleSheets } from "@/lib/google-sheets-sync";
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -66,6 +67,12 @@ export async function POST(request: Request) {
       { onConflict: "source" },
     );
     if (healthError) throw new Error(`Unable to update sync health: ${healthError.message}`);
+
+    if (runRows.length > 0) {
+      void syncToGoogleSheets(supabase, { period: "all" }).catch((syncError: unknown) => {
+        console.warn("Google Sheets sync after studio reconciliation failed:", syncError);
+      });
+    }
 
     return Response.json({ ok: true, runs_synced: runRows.length, spools_synced: spoolRows.length });
   } catch (error) {
