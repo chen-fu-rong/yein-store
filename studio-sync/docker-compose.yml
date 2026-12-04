@@ -1,0 +1,17 @@
+services:
+  yein-studio-sync:
+    image: python:3.12-alpine
+    container_name: yein-studio-sync
+    restart: unless-stopped
+    working_dir: /app
+    command: ["python", "-u", "sync_sidecar.py"]
+    env_file:
+      - .env
+    environment:
+      - BAMBUDDY_URL=http://host.docker.internal:8000
+      - SPOOLMAN_URL=http://host.docker.internal:7912
+    volumes:
+      - ./sync_sidecar.py:/app/sync_sidecar.py:ro
+      - ./state:/app/state
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
