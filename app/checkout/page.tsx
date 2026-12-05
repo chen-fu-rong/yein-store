@@ -381,16 +381,16 @@ export default function CheckoutPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
+    <main className="min-h-screen min-w-0 px-4 py-8 sm:px-6 sm:py-12">
       <form onSubmit={handlePlaceOrder} className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[1.3fr_0.7fr]">
-        <section className="space-y-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+        <section className="glass-card min-w-0 space-y-8 rounded-3xl p-5 sm:p-8">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">Checkout</h1>
-            <p className="mt-2 text-sm text-slate-600">Guest checkout is available. Enter your delivery details below.</p>
+            <h1 className="font-display text-4xl text-[#141311] sm:text-5xl">Checkout</h1>
+            <p className="mt-2 text-sm text-[#6c6860]">Guest checkout is available. Enter your delivery details below.</p>
           </div>
 
           <section className="space-y-4">
-            <h2 className="text-lg font-semibold text-slate-900">Customer and delivery details</h2>
+            <h2 className="font-display text-2xl text-[#24211d]">Customer and delivery details</h2>
             {hasAutoFilledCustomerInfo ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
                 <span>✓ Saved details auto-filled</span>
@@ -417,17 +417,17 @@ export default function CheckoutPage() {
                 </button>
               </div>
             ) : null}
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="block text-sm font-medium text-[#514d46]">
               Customer name
               <input
                 required
                 autoComplete="name"
                 value={customerInfo.name}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, name: event.target.value })}
-                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400"
+                className="mt-1.5 h-11 w-full rounded-xl border border-black/10 bg-white/70 px-3 text-sm text-[#24211d] outline-none focus:border-[#c86d3b]"
               />
             </label>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="block text-sm font-medium text-[#514d46]">
               Phone number
               <input
                 required
@@ -437,10 +437,10 @@ export default function CheckoutPage() {
                 placeholder="09..."
                 value={customerInfo.phone}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, phone: event.target.value })}
-                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400"
+                className="mt-1.5 h-11 w-full rounded-xl border border-black/10 bg-white/70 px-3 text-sm text-[#24211d] outline-none focus:border-[#c86d3b]"
               />
             </label>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="block text-sm font-medium text-[#514d46]">
               Delivery address / notes
               <textarea
                 required
@@ -448,7 +448,7 @@ export default function CheckoutPage() {
                 rows={3}
                 value={customerInfo.address}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, address: event.target.value })}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400"
+                className="mt-1.5 w-full rounded-xl border border-black/10 bg-white/70 px-3 py-2 text-sm text-[#24211d] outline-none focus:border-[#c86d3b]"
               />
             </label>
           </section>
@@ -459,34 +459,34 @@ export default function CheckoutPage() {
           ) : null}
 
           <section>
-            <h2 className="text-lg font-semibold text-slate-900">Items</h2>
+            <h2 className="font-display text-2xl text-[#24211d]">Items</h2>
             {items.length === 0 ? (
-              <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">
+              <div className="glass-pill mt-4 rounded-2xl p-6 text-center text-sm text-[#6c6860]">
                 Your cart is empty. <Link href="/store" className="font-semibold underline">Continue shopping</Link>
               </div>
             ) : (
               <div className="mt-4 space-y-3">
                 {items.map((item) => (
-                  <div key={item.id} className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-4">
+                  <div key={item.id} className="glass-pill flex min-w-0 items-center justify-between gap-4 rounded-xl p-4">
                     <div>
-                      <p className="font-medium text-slate-900">{item.name}</p>
-                      <p className="text-sm text-slate-500">Qty: {item.quantity}</p>
+                      <p className="font-medium text-[#24211d]">{item.name}</p>
+                      <p className="text-sm text-[#817b71]">Qty: {item.quantity}</p>
                     </div>
-                    <p className="shrink-0 font-semibold text-slate-900">{formatMMK(item.price * item.quantity)}</p>
+                    <p className="shrink-0 font-mono text-xs font-semibold text-[#24211d]">{formatMMK(item.price * item.quantity)}</p>
                   </div>
                 ))}
               </div>
             )}
           </section>
 
-          <section className="rounded-xl bg-slate-50 p-5">
-            <h2 className="text-lg font-semibold text-slate-900">KPay / WavePay</h2>
-            <p className="mt-3 text-sm text-slate-700">KBZPay / WavePay Number: <strong>095104519</strong></p>
-            <p className="text-sm text-slate-700">Account Name: <strong>Yein Store</strong></p>
-            <p className="mt-3 text-sm leading-6 text-slate-700">
+          <section className="glass-pill rounded-2xl p-5">
+            <h2 className="font-display text-2xl text-[#24211d]">KPay / WavePay</h2>
+            <p className="mt-3 text-sm text-[#514d46]">KBZPay / WavePay Number: <strong>095104519</strong></p>
+            <p className="text-sm text-[#514d46]">Account Name: <strong>Yein Store</strong></p>
+            <p className="mt-3 text-sm leading-6 text-[#514d46]">
               ငွေလွှဲပြီးပါက KPay/WavePay Screenshot (စလစ်) အား အောက်တွင် တင်ပေးပါ။
             </p>
-            <label className="mt-4 block text-sm font-medium text-slate-700">
+            <label className="mt-4 block text-sm font-medium text-[#514d46]">
               Payment slip image (max 5 MB)
               <input
                 required
@@ -497,7 +497,7 @@ export default function CheckoutPage() {
                   setUploadedUrl("");
                   setError("");
                 }}
-                className="mt-2 block w-full rounded-md border border-dashed border-slate-300 bg-white p-3 text-sm"
+                className="mt-2 block w-full rounded-xl border border-dashed border-black/15 bg-white/70 p-3 text-sm"
               />
             </label>
             {uploadedUrl && paymentSlip ? (
@@ -508,7 +508,7 @@ export default function CheckoutPage() {
               variant="outline"
               onClick={handleSlipUpload}
               disabled={uploading || placingOrder || !paymentSlip || Boolean(uploadedUrl)}
-              className="mt-3"
+              className="mt-3 rounded-full border-black/15"
             >
               {uploading ? "Uploading slip..." : uploadedUrl ? "Slip uploaded" : "Upload Slip"}
             </Button>
@@ -517,9 +517,9 @@ export default function CheckoutPage() {
           {error ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p> : null}
         </section>
 
-        <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
-          <h2 className="text-xl font-bold text-slate-900">Order summary</h2>
-          <div className="mt-6 space-y-3 text-sm text-slate-600">
+        <aside className="glass-card h-fit rounded-3xl p-5 sm:p-8">
+          <h2 className="font-display text-3xl text-[#141311]">Order summary</h2>
+          <div className="mt-6 space-y-3 text-sm text-[#6c6860]">
             <div className="flex justify-between gap-3">
               <span>Subtotal</span>
               <span>{formatMMK(subtotal)}</span>
@@ -528,16 +528,16 @@ export default function CheckoutPage() {
               <span>Delivery</span>
               <span>{formatMMK(shipping)}</span>
             </div>
-            <div className="flex justify-between border-t border-slate-200 pt-3 text-base font-semibold text-slate-900">
+            <div className="flex justify-between border-t border-black/10 pt-3 text-base font-semibold text-[#24211d]">
               <span>Total</span>
               <span>{formatMMK(total)}</span>
             </div>
           </div>
 
-          <Button className="mt-8 w-full" type="submit" disabled={placingOrder || items.length === 0}>
+          <Button className="mt-8 w-full rounded-full bg-[#141311] text-white hover:bg-[#35312b]" type="submit" disabled={placingOrder || items.length === 0}>
             {placingOrder ? (uploading ? "Uploading slip..." : "Placing order...") : "Place Order"}
           </Button>
-          <p className="mt-3 text-center text-xs text-slate-500">Any courier fee is paid separately on arrival.</p>
+          <p className="mt-3 text-center text-xs text-[#817b71]">Any courier fee is paid separately on arrival.</p>
         </aside>
       </form>
     </main>

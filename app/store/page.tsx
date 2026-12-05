@@ -33,28 +33,28 @@ export default async function StorePage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
+    <main className="min-h-screen min-w-0 px-4 py-8 sm:px-6 sm:py-12">
       <div className="mx-auto max-w-7xl">
         <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <Link href="/" className="text-sm font-medium text-slate-500 hover:text-slate-900">
+            <Link href="/" className="text-sm font-medium text-[#817b71] hover:text-[#141311]">
               ← Home
             </Link>
-            <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Store</h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">
+            <h1 className="mt-3 font-display text-5xl tracking-tight text-[#141311] sm:text-6xl">Store</h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-[#6c6860]">
               Explore ready-made pieces from Yein Studio, crafted in Yangon.
             </p>
           </div>
-          <Link href="/#quote-calculator-title" className="text-sm font-semibold text-slate-700 hover:text-slate-950">
+          <Link href="/#quote-calculator-title" className="text-sm font-semibold text-[#514d46] hover:text-[#a25330]">
             Need a custom print? Get a quote →
           </Link>
         </header>
         {unavailable ? (
-          <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+          <p role="alert" className="glass-card rounded-2xl p-5 text-sm text-[#8b4b2c]">
             The store catalog is temporarily unavailable. Please try again shortly.
           </p>
         ) : products.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-600">
+          <p className="glass-card rounded-3xl p-10 text-center text-[#6c6860]">
             No ready-made items are available yet.
           </p>
         ) : (

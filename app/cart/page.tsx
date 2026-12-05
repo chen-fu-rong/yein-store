@@ -23,13 +23,13 @@ export default function CartPage() {
   const { items, subtotal, updateQuantity, removeItem } = useCart();
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-16">
-      <div className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-3xl font-bold text-slate-900">Your cart</h1>
+    <main className="min-h-screen min-w-0 px-4 py-10 sm:px-6 sm:py-16">
+      <div className="glass-card mx-auto max-w-4xl min-w-0 rounded-3xl p-5 sm:p-8">
+        <h1 className="font-display text-4xl text-[#141311] sm:text-5xl">Your bag</h1>
 
         {items.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
-            <p className="text-slate-600">Your cart is empty.</p>
+          <div className="glass-pill mt-8 rounded-2xl p-10 text-center">
+            <p className="text-[#6c6860]">Your cart is empty.</p>
             <Link href="/store" className="mt-4 inline-block">
               <Button>Continue shopping</Button>
             </Link>
@@ -40,26 +40,26 @@ export default function CartPage() {
               {items.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-4"
+                  className="glass-pill flex min-w-0 flex-col justify-between gap-4 rounded-2xl p-4 sm:flex-row sm:items-center"
                 >
-                  <div className="flex items-center gap-4">
+                  <div className="flex min-w-0 items-center gap-4">
                     {isCloudinaryUrl(item.image_url) ? (
                       <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg">
                         <Image src={item.image_url} alt={item.name} fill sizes="64px" className="object-cover" />
                       </div>
                     ) : (
-                      <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-500">
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-[#eeece6] text-xs text-[#817b71]">
                         No image
                       </div>
                     )}
                     <div>
-                      <p className="font-medium text-slate-900">{item.name}</p>
-                      <p className="text-sm text-slate-500">{formatMMK(item.price)} each</p>
+                      <p className="truncate font-medium text-[#24211d]">{item.name}</p>
+                      <p className="text-sm text-[#817b71]">{formatMMK(item.price)} each</p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-2 rounded-md border border-slate-200 px-2 py-1">
+                  <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-end sm:gap-3">
+                    <div className="glass-pill flex shrink-0 items-center gap-2 rounded-full px-2 py-1">
                       <button
                         type="button"
                         onClick={() => updateQuantity(item.id, item.quantity - 1)}
@@ -77,14 +77,14 @@ export default function CartPage() {
                       </button>
                     </div>
 
-                    <p className="w-20 text-right font-semibold text-slate-900">
+                    <p className="w-20 shrink-0 text-right font-semibold text-[#24211d]">
                       {formatMMK(item.price * item.quantity)}
                     </p>
 
                     <button
                       type="button"
                       onClick={() => removeItem(item.id)}
-                      className="text-sm text-red-600 hover:text-red-700"
+                      className="shrink-0 text-sm text-[#a25330] hover:text-[#7d3c22]"
                     >
                       Remove
                     </button>
@@ -93,19 +93,19 @@ export default function CartPage() {
               ))}
             </div>
 
-            <div className="mt-8 flex items-center justify-between rounded-xl bg-slate-50 p-4">
-              <span className="text-lg font-semibold text-slate-900">Subtotal</span>
-              <span className="text-lg font-bold text-slate-900">{formatMMK(subtotal)}</span>
+            <div className="glass-pill mt-8 flex items-center justify-between rounded-2xl p-4">
+              <span className="font-display text-2xl text-[#24211d]">Subtotal</span>
+              <span className="font-mono text-sm font-bold text-[#24211d]">{formatMMK(subtotal)}</span>
             </div>
 
             <div className="mt-8 flex gap-3">
               <Link href="/store" className="flex-1">
-                <Button variant="outline" className="w-full">
+                <Button variant="outline" className="w-full rounded-full border-black/15">
                   Continue shopping
                 </Button>
               </Link>
               <Link href="/checkout" className="flex-1">
-                <Button className="w-full">Checkout</Button>
+                <Button className="w-full rounded-full bg-[#141311] text-white hover:bg-[#35312b]">Checkout</Button>
               </Link>
             </div>
           </>
