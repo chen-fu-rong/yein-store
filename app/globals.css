@@ -1,19 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f6f4ef;
-  --foreground: #141311;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --primary: #141311;
-  --primary-foreground: #f6f4ef;
-  --muted: #eeece6;
-  --muted-foreground: #6c6860;
-  --border: rgba(20, 19, 17, 0.12);
-  --accent-warm: #c86d3b;
-  --font-display: var(--font-instrument-serif);
-  --font-sans: var(--font-inter);
-  --font-mono: var(--font-jetbrains-mono);
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #111114;
+  --card-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #09090b;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --border: rgba(255, 255, 255, 0.1);
+  --accent-warm: #fbbf24;
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
 @theme inline {
@@ -25,9 +23,9 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --font-display: var(--font-instrument-serif);
-  --font-sans: var(--font-inter);
-  --font-mono: var(--font-jetbrains-mono);
+  --font-display: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --color-accent-warm: var(--accent-warm);
 }
 
@@ -37,39 +35,30 @@
 
 html {
   scroll-behavior: smooth;
+  background: #09090b;
+  overflow-x: hidden;
 }
 
 body {
-  background:
-    radial-gradient(ellipse at 92% 0%, rgba(200, 109, 59, 0.11), transparent 34rem),
-    radial-gradient(ellipse at 4% 0%, rgba(180, 165, 140, 0.14), transparent 38rem),
-    var(--background);
+  background: #09090b;
   color: var(--foreground);
-  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
-  overflow-x: clip;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  overflow-x: hidden;
 }
 
 .glass-card {
-  background: rgba(255, 255, 255, 0.68);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  box-shadow: 0 8px 32px rgba(20, 19, 17, 0.06);
+  background: #111114;
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .glass-dark {
-  background: rgba(20, 19, 17, 0.88);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 20px 48px rgba(20, 19, 17, 0.18);
+  background: #111114;
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .glass-pill {
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(20, 19, 17, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .studio-slider {
@@ -77,7 +66,7 @@ body {
   width: 100%;
   height: 6px;
   border-radius: 9999px;
-  background: linear-gradient(90deg, #c86d3b, #d9b795);
+  background: linear-gradient(90deg, #fbbf24, #fde68a);
   outline: none;
 }
 
@@ -86,9 +75,9 @@ body {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #141311;
-  border: 3px solid #f6f4ef;
-  box-shadow: 0 2px 8px rgba(20, 19, 17, 0.25);
+  background: #fafafa;
+  border: 3px solid #18181b;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   cursor: pointer;
 }
 
@@ -96,9 +85,9 @@ body {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #141311;
-  border: 3px solid #f6f4ef;
-  box-shadow: 0 2px 8px rgba(20, 19, 17, 0.25);
+  background: #fafafa;
+  border: 3px solid #18181b;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   cursor: pointer;
 }
 

@@ -101,8 +101,8 @@ export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">
   const supabase = await createClient();
   if (!supabase) {
     return (
-      <main className="min-h-screen bg-slate-50 px-4 py-12">
-        <p role="alert" className="mx-auto max-w-2xl rounded-xl bg-amber-50 p-5 text-amber-900">
+      <main className="min-h-screen bg-[#09090b] px-4 py-12 text-white">
+        <p role="alert" className="mx-auto max-w-2xl rounded-xl border border-amber-500/25 bg-amber-500/10 p-5 text-amber-300">
           The receipt service is currently unavailable. Please try again later.
         </p>
       </main>
@@ -113,8 +113,8 @@ export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">
   if (error) {
     console.error("Unable to load receipt:", error.message);
     return (
-      <main className="min-h-screen bg-slate-50 px-4 py-12">
-        <p role="alert" className="mx-auto max-w-2xl rounded-xl bg-amber-50 p-5 text-amber-900">
+      <main className="min-h-screen bg-[#09090b] px-4 py-12 text-white">
+        <p role="alert" className="mx-auto max-w-2xl rounded-xl border border-amber-500/25 bg-amber-500/10 p-5 text-amber-300">
           The receipt could not be loaded. Please try again later.
         </p>
       </main>
@@ -140,7 +140,7 @@ export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">
   }));
 
   return (
-    <main className="min-h-screen bg-slate-100 px-4 py-8 sm:py-12 print:min-h-0 print:bg-white print:p-0">
+    <main className="min-h-screen bg-[#09090b] px-4 py-8 text-white sm:py-12 print:min-h-0 print:bg-white print:p-0">
       <div className="mx-auto max-w-4xl">
         <StudioVoucher
           documentType="RECEIPT"

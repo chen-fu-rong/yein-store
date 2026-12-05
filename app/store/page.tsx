@@ -33,28 +33,28 @@ export default async function StorePage() {
   }
 
   return (
-    <main className="min-h-screen min-w-0 px-4 py-8 sm:px-6 sm:py-12">
+    <main className="min-w-0 px-4 py-8 sm:px-6 sm:py-12">
       <div className="mx-auto max-w-7xl">
         <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <Link href="/" className="text-sm font-medium text-[#817b71] hover:text-[#141311]">
+            <Link href="/" className="text-sm font-medium text-zinc-400 hover:text-white">
               ← Home
             </Link>
-            <h1 className="mt-3 font-display text-5xl tracking-tight text-[#141311] sm:text-6xl">Store</h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-[#6c6860]">
+            <h1 className="mt-3 text-5xl font-bold tracking-[-0.03em] text-white sm:text-6xl">Store</h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-zinc-400">
               Explore ready-made pieces from Yein Studio, crafted in Yangon.
             </p>
           </div>
-          <Link href="/#quote-calculator-title" className="text-sm font-semibold text-[#514d46] hover:text-[#a25330]">
+          <Link href="/#quote-calculator-title" className="text-sm font-semibold text-zinc-300 hover:text-white">
             Need a custom print? Get a quote →
           </Link>
         </header>
         {unavailable ? (
-          <p role="alert" className="glass-card rounded-2xl p-5 text-sm text-[#8b4b2c]">
+          <p role="alert" className="rounded-2xl border border-white/10 bg-[#111114] p-5 text-sm text-amber-300">
             The store catalog is temporarily unavailable. Please try again shortly.
           </p>
         ) : products.length === 0 ? (
-          <p className="glass-card rounded-3xl p-10 text-center text-[#6c6860]">
+          <p className="rounded-3xl border border-white/10 bg-[#111114] p-10 text-center text-zinc-400">
             No ready-made items are available yet.
           </p>
         ) : (

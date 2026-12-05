@@ -50,8 +50,8 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
   }
 
   return (
-    <article className="glass-card min-w-0 overflow-hidden rounded-3xl">
-      <div className="relative aspect-[4/3] bg-[#e6e1d7]">
+    <article className="min-w-0 overflow-hidden rounded-3xl border border-white/10 bg-[#111114] transition hover:border-white/20">
+      <div className="relative aspect-[4/3] bg-[#18181b]">
         {isCloudinaryUrl(product.image_url) ? (
           <Image
             src={product.image_url}
@@ -61,7 +61,7 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
             className="object-cover"
           />
         ) : (
-          <div className="grid h-full place-items-center text-sm text-[#817b71]">
+          <div className="grid h-full place-items-center text-sm text-zinc-500">
             Image unavailable
           </div>
         )}
@@ -69,35 +69,37 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
 
       <div className="space-y-4 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h2 className="font-display text-2xl text-[#24211d]">{product.name}</h2>
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-white">{product.name}</h2>
           <span
-            className={`glass-pill rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold ${
-              inStock ? "text-emerald-800" : "text-[#8b4b2c]"
+            className={`rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums ${
+              inStock
+                ? "border-white/10 bg-white/5 text-zinc-300"
+                : "border-amber-500/25 bg-amber-500/15 text-amber-300"
             }`}
           >
-            {inStock ? `In Stock: ${product.stock} left` : "Out of Stock"}
+            {inStock ? `In Stock · ${product.stock} left` : "Pre-order"}
           </span>
         </div>
-        <p className="min-h-12 whitespace-pre-wrap text-sm leading-6 text-[#6c6860]">
+        <p className="min-h-12 whitespace-pre-wrap text-sm leading-6 text-zinc-400">
           {product.description || "A handcrafted 3D printed item."}
         </p>
-        <p className="font-mono text-sm font-bold text-[#24211d]">{formatMMK(product.price)}</p>
+        <p className="text-sm font-semibold tabular-nums text-white">{formatMMK(product.price)}</p>
 
         {inStock ? (
           <>
-            <div className="glass-pill flex items-center justify-between gap-3 rounded-2xl p-3">
-            <span className="text-sm font-medium text-[#514d46]">Quantity</span>
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#18181b] p-3">
+            <span className="text-sm font-medium text-zinc-300">Quantity</span>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
                   aria-label={`Decrease ${product.name} quantity`}
                   disabled={quantity <= 1}
                   onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-                  className="glass-pill grid size-9 place-items-center rounded-full text-lg font-semibold text-[#514d46] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="grid size-9 place-items-center rounded-full border border-white/10 bg-white/5 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   −
                 </button>
-                <output aria-live="polite" className="min-w-6 text-center text-sm font-semibold text-[#24211d]">
+                <output aria-live="polite" className="min-w-6 text-center text-sm font-semibold tabular-nums text-white">
                   {quantity}
                 </output>
                 <button
@@ -105,7 +107,7 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
                   aria-label={`Increase ${product.name} quantity`}
                   disabled={quantity >= Math.min(product.stock, 99)}
                   onClick={() => setQuantity((current) => Math.min(product.stock, current + 1))}
-                  className="glass-pill grid size-9 place-items-center rounded-full text-lg font-semibold text-[#514d46] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="grid size-9 place-items-center rounded-full border border-white/10 bg-white/5 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   +
                 </button>
@@ -117,7 +119,7 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
                 variant="outline"
                 disabled={!canAdd}
                 onClick={addProductToCart}
-                className="h-auto min-h-11 whitespace-normal rounded-full border-black/15 px-3 py-2.5 text-sm"
+                className="h-auto min-h-11 whitespace-normal rounded-full border-white/15 bg-white/5 px-3 py-2.5 text-sm text-white hover:bg-white/10"
               >
                 Add to Cart
               </Button>
@@ -127,7 +129,7 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
                   addProductToCart();
                   router.push("/checkout");
                 }}
-                className="h-auto min-h-11 whitespace-normal rounded-full bg-[#141311] px-3 py-2.5 text-sm text-white hover:bg-[#35312b]"
+                className="h-auto min-h-11 whitespace-normal rounded-full bg-white px-3 py-2.5 text-sm text-zinc-950 hover:bg-zinc-200"
               >
                 Buy Now
               </Button>
@@ -138,9 +140,9 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
             href={`https://t.me/applingg?text=${encodeURIComponent(`မင်္ဂလာပါ၊ ${product.name} ကို စိတ်ဝင်စားပါတယ်။ ပြန်လည်ရရှိမည့်အချိန်ကို သိလိုပါတယ်။`)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[#141311] px-4 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-[#35312b]"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-white px-4 py-2.5 text-center text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200"
           >
-            Pre-order / Ask via Telegram
+            Pre-order via Telegram
           </a>
         )}
       </div>

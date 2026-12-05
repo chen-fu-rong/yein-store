@@ -68,9 +68,9 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10 sm:px-6">
-      <div className="glass-card w-full max-w-md rounded-3xl p-6 sm:p-8">
-        <h1 className="font-display text-4xl text-[#141311]">Welcome back</h1>
-        <p className="mt-2 text-sm text-[#6c6860]">
+      <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#111114] p-6 sm:p-8">
+        <h1 className="text-4xl font-bold tracking-[-0.03em] text-white">Welcome back</h1>
+        <p className="mt-2 text-sm text-zinc-400">
           Sign in to continue your 3D printing order.
         </p>
 
@@ -80,34 +80,34 @@ export default function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Email"
-            className="w-full rounded-xl border border-black/10 bg-white/70 px-4 py-3 text-[#24211d] outline-none focus:border-[#c86d3b] focus:ring-4 focus:ring-[#c86d3b]/10"
+            className="w-full rounded-xl border border-white/15 bg-[#18181b] px-4 py-3 text-white outline-none placeholder:text-zinc-500 focus:border-white/30"
           />
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Password"
-            className="w-full rounded-xl border border-black/10 bg-white/70 px-4 py-3 text-[#24211d] outline-none focus:border-[#c86d3b] focus:ring-4 focus:ring-[#c86d3b]/10"
+            className="w-full rounded-xl border border-white/15 bg-[#18181b] px-4 py-3 text-white outline-none placeholder:text-zinc-500 focus:border-white/30"
           />
 
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
+          {error ? <p className="text-sm text-rose-300">{error}</p> : null}
 
-          <Button className="w-full rounded-full bg-[#141311] text-white hover:bg-[#35312b]" onClick={handleEmailLogin} disabled={loading}>
+          <Button className="w-full rounded-full bg-white text-zinc-950 hover:bg-zinc-200" onClick={handleEmailLogin} disabled={loading}>
             {loading ? "Signing in..." : "Sign In"}
           </Button>
 
           <Button
             variant="outline"
-            className="w-full rounded-full border-black/15"
+            className="w-full rounded-full border-white/15 bg-white/5 text-white hover:bg-white/10"
             onClick={handleGoogleLogin}
             disabled={loading}
           >
             Continue with Google
           </Button>
 
-          <p className="text-center text-sm text-[#6c6860]">
+          <p className="text-center text-sm text-zinc-400">
             Need an account? {" "}
-            <Link href="/register" className="font-medium text-[#24211d] underline-offset-4 hover:underline">
+            <Link href="/register" className="font-medium text-white underline-offset-4 hover:underline">
               Create one
             </Link>
           </p>

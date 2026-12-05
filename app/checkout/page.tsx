@@ -383,16 +383,16 @@ export default function CheckoutPage() {
   return (
     <main className="min-h-screen min-w-0 px-4 py-8 sm:px-6 sm:py-12">
       <form onSubmit={handlePlaceOrder} className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[1.3fr_0.7fr]">
-        <section className="glass-card min-w-0 space-y-8 rounded-3xl p-5 sm:p-8">
+        <section className="min-w-0 space-y-8 rounded-3xl border border-white/10 bg-[#111114] p-5 sm:p-8">
           <div>
-            <h1 className="font-display text-4xl text-[#141311] sm:text-5xl">Checkout</h1>
-            <p className="mt-2 text-sm text-[#6c6860]">Guest checkout is available. Enter your delivery details below.</p>
+            <h1 className="text-4xl font-bold tracking-[-0.03em] text-white sm:text-5xl">Checkout</h1>
+            <p className="mt-2 text-sm text-zinc-400">Guest checkout is available. Enter your delivery details below.</p>
           </div>
 
           <section className="space-y-4">
-            <h2 className="font-display text-2xl text-[#24211d]">Customer and delivery details</h2>
+            <h2 className="text-lg font-semibold text-white">Customer and delivery details</h2>
             {hasAutoFilledCustomerInfo ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-400/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
                 <span>✓ Saved details auto-filled</span>
                 <button
                   type="button"
@@ -417,17 +417,17 @@ export default function CheckoutPage() {
                 </button>
               </div>
             ) : null}
-            <label className="block text-sm font-medium text-[#514d46]">
+            <label className="block text-sm font-medium text-zinc-300">
               Customer name
               <input
                 required
                 autoComplete="name"
                 value={customerInfo.name}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, name: event.target.value })}
-                className="mt-1.5 h-11 w-full rounded-xl border border-black/10 bg-white/70 px-3 text-sm text-[#24211d] outline-none focus:border-[#c86d3b]"
+                className="mt-1.5 h-11 w-full rounded-xl border border-white/15 bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/30"
               />
             </label>
-            <label className="block text-sm font-medium text-[#514d46]">
+            <label className="block text-sm font-medium text-zinc-300">
               Phone number
               <input
                 required
@@ -437,10 +437,10 @@ export default function CheckoutPage() {
                 placeholder="09..."
                 value={customerInfo.phone}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, phone: event.target.value })}
-                className="mt-1.5 h-11 w-full rounded-xl border border-black/10 bg-white/70 px-3 text-sm text-[#24211d] outline-none focus:border-[#c86d3b]"
+                className="mt-1.5 h-11 w-full rounded-xl border border-white/15 bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/30"
               />
             </label>
-            <label className="block text-sm font-medium text-[#514d46]">
+            <label className="block text-sm font-medium text-zinc-300">
               Delivery address / notes
               <textarea
                 required
@@ -448,45 +448,45 @@ export default function CheckoutPage() {
                 rows={3}
                 value={customerInfo.address}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, address: event.target.value })}
-                className="mt-1.5 w-full rounded-xl border border-black/10 bg-white/70 px-3 py-2 text-sm text-[#24211d] outline-none focus:border-[#c86d3b]"
+                className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#18181b] px-3 py-2 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/30"
               />
             </label>
           </section>
           {customerInfoNotice ? (
-            <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            <p role="status" className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-300">
               {customerInfoNotice}
             </p>
           ) : null}
 
           <section>
-            <h2 className="font-display text-2xl text-[#24211d]">Items</h2>
+            <h2 className="text-lg font-semibold text-white">Items</h2>
             {items.length === 0 ? (
-              <div className="glass-pill mt-4 rounded-2xl p-6 text-center text-sm text-[#6c6860]">
+              <div className="mt-4 rounded-2xl border border-white/10 bg-[#18181b] p-6 text-center text-sm text-zinc-400">
                 Your cart is empty. <Link href="/store" className="font-semibold underline">Continue shopping</Link>
               </div>
             ) : (
               <div className="mt-4 space-y-3">
                 {items.map((item) => (
-                  <div key={item.id} className="glass-pill flex min-w-0 items-center justify-between gap-4 rounded-xl p-4">
+                  <div key={item.id} className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#18181b] p-4">
                     <div>
-                      <p className="font-medium text-[#24211d]">{item.name}</p>
-                      <p className="text-sm text-[#817b71]">Qty: {item.quantity}</p>
+                      <p className="font-medium text-white">{item.name}</p>
+                      <p className="text-sm tabular-nums text-zinc-400">Qty: {item.quantity}</p>
                     </div>
-                    <p className="shrink-0 font-mono text-xs font-semibold text-[#24211d]">{formatMMK(item.price * item.quantity)}</p>
+                    <p className="shrink-0 text-xs font-semibold tabular-nums text-white">{formatMMK(item.price * item.quantity)}</p>
                   </div>
                 ))}
               </div>
             )}
           </section>
 
-          <section className="glass-pill rounded-2xl p-5">
-            <h2 className="font-display text-2xl text-[#24211d]">KPay / WavePay</h2>
-            <p className="mt-3 text-sm text-[#514d46]">KBZPay / WavePay Number: <strong>095104519</strong></p>
-            <p className="text-sm text-[#514d46]">Account Name: <strong>Yein Store</strong></p>
-            <p className="mt-3 text-sm leading-6 text-[#514d46]">
+          <section className="rounded-2xl border border-white/10 bg-[#18181b] p-5">
+            <h2 className="text-lg font-semibold text-white">KPay / WavePay</h2>
+            <p className="mt-3 text-sm text-zinc-300">KBZPay / WavePay Number: <strong className="tabular-nums">095104519</strong></p>
+            <p className="text-sm text-zinc-300">Account Name: <strong>Yein Store</strong></p>
+            <p className="mt-3 text-sm leading-6 text-zinc-300">
               ငွေလွှဲပြီးပါက KPay/WavePay Screenshot (စလစ်) အား အောက်တွင် တင်ပေးပါ။
             </p>
-            <label className="mt-4 block text-sm font-medium text-[#514d46]">
+            <label className="mt-4 block text-sm font-medium text-zinc-300">
               Payment slip image (max 5 MB)
               <input
                 required
@@ -497,47 +497,47 @@ export default function CheckoutPage() {
                   setUploadedUrl("");
                   setError("");
                 }}
-                className="mt-2 block w-full rounded-xl border border-dashed border-black/15 bg-white/70 p-3 text-sm"
+                className="mt-2 block w-full rounded-xl border border-dashed border-white/15 bg-[#111114] p-3 text-sm text-zinc-300 file:mr-3 file:rounded-full file:border-0 file:bg-white file:px-3 file:py-1.5 file:font-semibold file:text-zinc-950"
               />
             </label>
             {uploadedUrl && paymentSlip ? (
-              <p className="mt-2 text-sm text-emerald-700">Payment slip uploaded and ready.</p>
+              <p className="mt-2 text-sm text-emerald-300">Payment slip uploaded and ready.</p>
             ) : null}
             <Button
               type="button"
               variant="outline"
               onClick={handleSlipUpload}
               disabled={uploading || placingOrder || !paymentSlip || Boolean(uploadedUrl)}
-              className="mt-3 rounded-full border-black/15"
+              className="mt-3 rounded-full border-white/15 bg-white/5 text-white hover:bg-white/10"
             >
               {uploading ? "Uploading slip..." : uploadedUrl ? "Slip uploaded" : "Upload Slip"}
             </Button>
           </section>
 
-          {error ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p> : null}
+          {error ? <p role="alert" className="rounded-xl border border-rose-500/20 bg-rose-500/10 p-3 text-sm text-rose-300">{error}</p> : null}
         </section>
 
-        <aside className="glass-card h-fit rounded-3xl p-5 sm:p-8">
-          <h2 className="font-display text-3xl text-[#141311]">Order summary</h2>
-          <div className="mt-6 space-y-3 text-sm text-[#6c6860]">
+        <aside className="h-fit rounded-3xl border border-white/10 bg-[#111114] p-5 sm:p-8">
+          <h2 className="text-xl font-semibold text-white">Order summary</h2>
+          <div className="mt-6 space-y-3 text-sm text-zinc-400">
             <div className="flex justify-between gap-3">
               <span>Subtotal</span>
-              <span>{formatMMK(subtotal)}</span>
+              <span className="tabular-nums">{formatMMK(subtotal)}</span>
             </div>
             <div className="flex justify-between gap-3">
               <span>Delivery</span>
-              <span>{formatMMK(shipping)}</span>
+              <span className="tabular-nums">{formatMMK(shipping)}</span>
             </div>
-            <div className="flex justify-between border-t border-black/10 pt-3 text-base font-semibold text-[#24211d]">
+            <div className="flex justify-between border-t border-white/10 pt-3 text-base font-semibold text-white">
               <span>Total</span>
-              <span>{formatMMK(total)}</span>
+              <span className="tabular-nums">{formatMMK(total)}</span>
             </div>
           </div>
 
-          <Button className="mt-8 w-full rounded-full bg-[#141311] text-white hover:bg-[#35312b]" type="submit" disabled={placingOrder || items.length === 0}>
+          <Button className="mt-8 w-full rounded-full bg-white text-zinc-950 hover:bg-zinc-200" type="submit" disabled={placingOrder || items.length === 0}>
             {placingOrder ? (uploading ? "Uploading slip..." : "Placing order...") : "Place Order"}
           </Button>
-          <p className="mt-3 text-center text-xs text-[#817b71]">Any courier fee is paid separately on arrival.</p>
+          <p className="mt-3 text-center text-xs text-zinc-500">Any courier fee is paid separately on arrival.</p>
         </aside>
       </form>
     </main>
