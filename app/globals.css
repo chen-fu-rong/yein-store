@@ -37,6 +37,7 @@ html {
   scroll-behavior: smooth;
   background: #09090b;
   overflow-x: hidden;
+  color-scheme: dark;
 }
 
 body {
@@ -44,7 +45,42 @@ body {
   color: var(--foreground);
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   overflow-x: hidden;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
+
+::selection {
+  background: rgba(251, 191, 36, 0.28);
+  color: #fff;
+}
+
+a, button, input, textarea, select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid rgba(251, 191, 36, 0.8);
+  outline-offset: 2px;
+}
+
+img, svg {
+  display: block;
+}
+
+/* Subtle dark scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.18) transparent;
+}
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.16);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.28); background-clip: padding-box; }
 
 .glass-card {
   background: #111114;
@@ -94,9 +130,11 @@ body {
 @keyframes drawer-in {
   from {
     transform: translateX(100%);
+    opacity: 0.96;
   }
   to {
     transform: translateX(0);
+    opacity: 1;
   }
 }
 
@@ -104,10 +142,15 @@ body {
   animation: drawer-in 200ms ease-out both;
 }
 
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up { animation: fade-up 260ms ease-out both; }
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-drawer-in {
-    animation: none;
-  }
+  html { scroll-behavior: auto; }
+  .animate-drawer-in, .animate-fade-up { animation: none; }
 }
 
 @page {

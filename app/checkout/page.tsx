@@ -70,7 +70,10 @@ export default function CheckoutPage() {
   const syncSignedInCustomerInfo = useCallback(async () => {
     if (!supabase) return;
     const { data, error: authError } = await supabase.auth.getUser();
-    if (authError) throw authError;
+    if (authError) {
+      if (/auth session missing/i.test(authError.message)) return;
+      throw authError;
+    }
     if (!data.user) return;
 
     const { error: profileError } = await supabase.rpc("save_customer_contact_info", {
@@ -120,7 +123,10 @@ export default function CheckoutPage() {
 
       if (!supabase) return;
       const { data, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
+      if (authError) {
+        if (/auth session missing/i.test(authError.message)) return;
+        throw authError;
+      }
       const user = data.user;
       if (!user || cancelled || customerInfoEdited.current) return;
 
@@ -382,15 +388,24 @@ export default function CheckoutPage() {
 
   return (
     <main className="min-h-screen min-w-0 px-4 py-8 sm:px-6 sm:py-12">
-      <form onSubmit={handlePlaceOrder} className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[1.3fr_0.7fr]">
+      <div className="mx-auto mb-6 max-w-6xl">
+        <Link href="/cart" className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 transition hover:text-white">
+          <span aria-hidden="true">?</span> Back to bag
+        </Link>
+      </div>
+      <form onSubmit={handlePlaceOrder} className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[1.35fr_0.85fr] lg:items-start">
         <section className="min-w-0 space-y-8 rounded-3xl border border-white/10 bg-[#111114] p-5 sm:p-8">
-          <div>
-            <h1 className="text-4xl font-bold tracking-[-0.03em] text-white sm:text-5xl">Checkout</h1>
-            <p className="mt-2 text-sm text-zinc-400">Guest checkout is available. Enter your delivery details below.</p>
+          <div className="border-b border-white/10 pb-6">
+            <p className="text-xs font-semibold tracking-[0.2em] text-amber-400">SECURE CHECKOUT</p>
+            <h1 className="mt-3 text-4xl font-bold tracking-[-0.03em] text-white sm:text-5xl">Checkout</h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-zinc-400">Guest checkout is available. Enter your delivery details and upload your KPay payment slip to place your order.</p>
           </div>
 
           <section className="space-y-4">
-            <h2 className="text-lg font-semibold text-white">Customer and delivery details</h2>
+            <div className="flex items-center gap-3">
+              <span className="grid size-7 place-items-center rounded-full bg-white/10 text-xs font-semibold text-white">1</span>
+              <h2 className="text-lg font-semibold text-white">Delivery details</h2>
+            </div>
             {hasAutoFilledCustomerInfo ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-400/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
                 <span>✓ Saved details auto-filled</span>
@@ -424,7 +439,7 @@ export default function CheckoutPage() {
                 autoComplete="name"
                 value={customerInfo.name}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, name: event.target.value })}
-                className="mt-1.5 h-11 w-full rounded-xl border border-white/15 bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/30"
+                className="mt-2 h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-sm text-white outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
               />
             </label>
             <label className="block text-sm font-medium text-zinc-300">
@@ -437,7 +452,7 @@ export default function CheckoutPage() {
                 placeholder="09..."
                 value={customerInfo.phone}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, phone: event.target.value })}
-                className="mt-1.5 h-11 w-full rounded-xl border border-white/15 bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/30"
+                className="mt-2 h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-sm text-white outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
               />
             </label>
             <label className="block text-sm font-medium text-zinc-300">
@@ -448,7 +463,7 @@ export default function CheckoutPage() {
                 rows={3}
                 value={customerInfo.address}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, address: event.target.value })}
-                className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#18181b] px-3 py-2 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/30"
+                className="mt-2 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 py-3 text-sm text-white outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
               />
             </label>
           </section>
@@ -458,8 +473,11 @@ export default function CheckoutPage() {
             </p>
           ) : null}
 
-          <section>
-            <h2 className="text-lg font-semibold text-white">Items</h2>
+          <section className="border-t border-white/10 pt-8">
+            <div className="flex items-center gap-3">
+              <span className="grid size-7 place-items-center rounded-full bg-white/10 text-xs font-semibold text-white">2</span>
+              <h2 className="text-lg font-semibold text-white">Review items</h2>
+            </div>
             {items.length === 0 ? (
               <div className="mt-4 rounded-2xl border border-white/10 bg-[#18181b] p-6 text-center text-sm text-zinc-400">
                 Your cart is empty. <Link href="/store" className="font-semibold underline">Continue shopping</Link>
@@ -468,11 +486,11 @@ export default function CheckoutPage() {
               <div className="mt-4 space-y-3">
                 {items.map((item) => (
                   <div key={item.id} className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#18181b] p-4">
-                    <div>
-                      <p className="font-medium text-white">{item.name}</p>
-                      <p className="text-sm tabular-nums text-zinc-400">Qty: {item.quantity}</p>
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-white">{item.name}</p>
+                      <p className="mt-1 text-sm tabular-nums text-zinc-400">{formatMMK(item.price)} ? {item.quantity}</p>
                     </div>
-                    <p className="shrink-0 text-xs font-semibold tabular-nums text-white">{formatMMK(item.price * item.quantity)}</p>
+                    <p className="shrink-0 text-sm font-semibold tabular-nums text-white">{formatMMK(item.price * item.quantity)}</p>
                   </div>
                 ))}
               </div>

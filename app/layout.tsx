@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/components/providers/auth-provider";
 import { CartProvider } from "@/components/providers/cart-provider";
@@ -15,13 +15,63 @@ const siteUrl =
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "Yein Store | 3D Printing & Custom Prints",
-  description: "Custom 3D printing service and storefront for multi-color FDM products.",
-  openGraph: {
-    title: "Yein Store | 3D Printing & Custom Prints",
-    description: "Custom 3D printing service and storefront for multi-color FDM products.",
-    type: "website",
+  title: {
+    default: "Yein Studio | 3D Printing & Custom Prints in Yangon",
+    template: "%s | Yein Studio",
   },
+  description:
+    "Yein Studio creates thoughtful ready-made 3D printed objects and custom multi-color prints in Yangon, Myanmar.",
+  applicationName: "Yein Studio",
+  keywords: [
+    "Yein Studio",
+    "3D printing Yangon",
+    "custom 3D print Myanmar",
+    "FDM printing",
+    "3D printed products",
+  ],
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title: "Yein Studio | 3D Printing & Custom Prints in Yangon",
+    description:
+      "Ready-made 3D printed objects and custom print services, made with care in Yangon.",
+    url: "/",
+    siteName: "Yein Studio",
+    locale: "en_US",
+    type: "website",
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Yein Studio 3D printing and custom prints",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Yein Studio | 3D Printing & Custom Prints in Yangon",
+    description:
+      "Ready-made 3D printed objects and custom print services, made with care in Yangon.",
+    images: ["/opengraph-image"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  icons: {
+    icon: [{ url: "/icon" }],
+    apple: [{ url: "/apple-icon" }],
+  },
+  category: "technology",
 };
 
 export default function RootLayout({

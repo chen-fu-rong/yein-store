@@ -1,7 +1,9 @@
+﻿import { createPublicClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import Image from "next/image";
 import { PrintQuoteCalculator } from "@/components/print-quote-calculator";
-import { createClient } from "@/lib/supabase/server";
+
+export const revalidate = 60;
 
 type Product = {
   id: string;
@@ -38,7 +40,7 @@ function StockBadge({ stock }: { stock: number }) {
 }
 
 export default async function Home() {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   let productList: Product[] = [];
   let catalogUnavailable = !supabase;
 
@@ -62,7 +64,7 @@ export default async function Home() {
 
   return (
     <main className="min-w-0 bg-[#09090b] text-[#fafafa]">
-      <section className="mx-auto grid min-w-0 max-w-7xl items-center gap-10 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-12 lg:gap-12 lg:px-10 lg:py-24">
+      <section className="mx-auto grid min-w-0 max-w-7xl items-center gap-8 px-5 py-10 sm:px-8 sm:py-16 lg:grid-cols-12 lg:gap-12 lg:px-10 lg:py-24">
         <div className="min-w-0 lg:col-span-5">
           <p className="mb-5 text-xs font-semibold tracking-[0.2em] text-amber-400">
             YANGON · 3D FABRICATION STUDIO
@@ -73,12 +75,12 @@ export default async function Home() {
           <p className="mt-6 max-w-lg text-base leading-7 text-zinc-400 sm:text-lg">
             Thoughtful ready-made pieces and precise custom prints, made in Yangon.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/store" className="inline-flex min-h-12 items-center rounded-full bg-white px-6 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200">
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <Link href="/store" className="inline-flex min-h-12 items-center justify-center rounded-full bg-white px-6 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200">
               Explore Store
             </Link>
-            <Link href="/#quote-calculator-title" className="inline-flex min-h-12 items-center rounded-full border border-white/15 bg-white/5 px-6 text-sm font-semibold text-white transition hover:bg-white/10">
-              Custom Quote
+            <Link href="/#quote-calculator-title" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/15 bg-white/5 px-6 text-sm font-semibold text-white transition hover:bg-white/10">
+              Get a Custom Quote
             </Link>
           </div>
           <div className="mt-10 grid max-w-md grid-cols-3 gap-3 border-t border-white/10 pt-5">
@@ -99,7 +101,7 @@ export default async function Home() {
           <Link href="/store" className="group relative block min-w-0 overflow-hidden rounded-3xl border border-white/10 bg-[#111114]">
             {featuredProduct && isCloudinaryUrl(featuredProduct.image_url) ? (
               <div className="relative aspect-[4/3] overflow-hidden bg-[#18181b] sm:aspect-[16/10]">
-                <Image src={featuredProduct.image_url} alt={featuredProduct.name} fill loading="eager" sizes="(max-width: 1024px) 100vw, 58vw" className="object-cover transition duration-700 group-hover:scale-[1.03]" />
+                <Image src={featuredProduct.image_url} alt={featuredProduct.name} fill priority sizes="(max-width: 1024px) 100vw, 58vw" className="object-cover transition duration-700 group-hover:scale-[1.03]" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
                 <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 border-t border-white/10 bg-black/50 p-4 backdrop-blur-md sm:p-6">
                   <div className="min-w-0">
@@ -120,7 +122,7 @@ export default async function Home() {
             )}
           </Link>
           {secondaryProducts.length > 0 && (
-            <div className="mt-4 grid min-w-0 grid-cols-2 gap-4">
+            <div className="mt-4 grid min-w-0 grid-cols-1 gap-4 min-[420px]:grid-cols-2">
               {secondaryProducts.map((product) => (
                 <Link key={product.id} href="/store" className="group relative min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#111114]">
                   <div className="relative aspect-[16/9] bg-[#18181b]">

@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { getAdminClient } from "@/lib/supabase/admin-auth";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -54,6 +55,9 @@ export async function POST(request: Request) {
       );
     }
 
+    revalidatePath("/", "page");
+    revalidatePath("/store", "page");
+
     return Response.json({ success: true });
   }
 
@@ -68,6 +72,9 @@ export async function POST(request: Request) {
       { status: unavailable ? 409 : 500 },
     );
   }
+
+  revalidatePath("/", "page");
+  revalidatePath("/store", "page");
 
   return Response.json({ success: true });
 }

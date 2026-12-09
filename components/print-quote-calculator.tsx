@@ -128,11 +128,11 @@ export function PrintQuoteCalculator() {
   function createOrderMessage() {
     if (estimate === null) return null;
     return [
-      "မင်္ဂလာပါ။ 3D Print အပ်ချင်လို့ပါ။",
-      `- အမျိုးအစား: ${estimate.selectedFilament.name}`,
-      `- အလေးချိန်: ${weight}g`,
-      `- ကြာချိန်: ${estimate.printHours}h ${estimate.printMinutes}m`,
-      `- ခန့်မှန်းကုန်ကျငွေ: ${formatMMK(estimate.price)} ကျပ်`,
+      "?????????? 3D Print ??????????????",
+      `- ??????????: ${estimate.selectedFilament.name}`,
+      `- ?????????: ${weight}g`,
+      `- ????????: ${estimate.printHours}h ${estimate.printMinutes}m`,
+      `- ??????????????????: ${formatMMK(estimate.price)} ????`,
     ].join("\n");
   }
 
@@ -210,7 +210,7 @@ export function PrintQuoteCalculator() {
                 <label htmlFor="quote-weight" className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
                   <Weight aria-hidden="true" className="size-4 text-amber-400" /> Estimated weight
                 </label>
-                <span className="text-xs tabular-nums text-zinc-400">{weight || "—"} g</span>
+                <span className="text-xs tabular-nums text-zinc-400">{weight || "?"} g</span>
               </div>
               <input
                 id="quote-weight-range"
@@ -267,7 +267,7 @@ export function PrintQuoteCalculator() {
               </p>
               <div className="mt-4 space-y-2 border-t border-white/10 pt-3 text-xs text-zinc-400">
                 <div className="flex justify-between gap-3"><span>Selected Material</span><span className="text-right text-zinc-200">{estimate?.selectedFilament.name ?? "Choose a material"}</span></div>
-                <div className="flex justify-between gap-3"><span>Weight</span><span className="tabular-nums text-zinc-200">{estimate ? `${estimate.weightInGrams} g` : `${weight || "—"} g`}</span></div>
+                <div className="flex justify-between gap-3"><span>Weight</span><span className="tabular-nums text-zinc-200">{estimate ? `${estimate.weightInGrams} g` : `${weight || "?"} g`}</span></div>
                 <div className="flex justify-between gap-3"><span>Print Duration</span><span className="tabular-nums text-zinc-200">{displayDuration}</span></div>
                 <p className="pt-1 text-[11px] text-zinc-500">Includes setup, calibration &amp; QA</p>
               </div>

@@ -77,7 +77,7 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
                 : "border-amber-500/25 bg-amber-500/15 text-amber-300"
             }`}
           >
-            {inStock ? `In Stock · ${product.stock} left` : "Pre-order"}
+            {inStock ? `In stock · ${product.stock}` : "Pre-order"}
           </span>
         </div>
         <p className="min-h-12 whitespace-pre-wrap text-sm leading-6 text-zinc-400">
@@ -87,7 +87,7 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
 
         {inStock ? (
           <>
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#18181b] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#18181b] p-3">
             <span className="text-sm font-medium text-zinc-300">Quantity</span>
               <div className="flex items-center gap-3">
                 <button
@@ -95,9 +95,9 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
                   aria-label={`Decrease ${product.name} quantity`}
                   disabled={quantity <= 1}
                   onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-                  className="grid size-9 place-items-center rounded-full border border-white/10 bg-white/5 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                  className="grid size-9 place-items-center rounded-full border border-white/10 bg-white/5 text-lg font-semibold text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  −
+                  ?
                 </button>
                 <output aria-live="polite" className="min-w-6 text-center text-sm font-semibold tabular-nums text-white">
                   {quantity}
@@ -114,14 +114,14 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
               <Button
                 variant="outline"
                 disabled={!canAdd}
                 onClick={addProductToCart}
                 className="h-auto min-h-11 whitespace-normal rounded-full border-white/15 bg-white/5 px-3 py-2.5 text-sm text-white hover:bg-white/10"
               >
-                Add to Cart
+                {cartQuantity >= product.stock ? "Max in bag" : "Add to cart"}
               </Button>
               <Button
                 disabled={!canAdd}
@@ -131,16 +131,16 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
                 }}
                 className="h-auto min-h-11 whitespace-normal rounded-full bg-white px-3 py-2.5 text-sm text-zinc-950 hover:bg-zinc-200"
               >
-                Buy Now
+                Buy now
               </Button>
             </div>
           </>
         ) : (
-          <a
-            href={`https://t.me/applingg?text=${encodeURIComponent(`မင်္ဂလာပါ၊ ${product.name} ကို စိတ်ဝင်စားပါတယ်။ ပြန်လည်ရရှိမည့်အချိန်ကို သိလိုပါတယ်။`)}`}
+                    <a
+            href={`https://t.me/applingg?text=${encodeURIComponent(`?????????? ${product.name} ??? ???????????????? Pre-order ??????????????`)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-white px-4 py-2.5 text-center text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-white px-4 py-2.5 text-center text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
           >
             Pre-order via Telegram
           </a>

@@ -1,12 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { BrandLogo } from "@/components/brand-logo";
-import { OrdersManager } from "@/components/admin/orders-manager";
-import { PnlDashboard } from "@/components/pos/pnl-dashboard";
 import { StudioVoucher, type StudioVoucherItem } from "@/components/studio-voucher";
 import { notifyGoogleSheetsSync } from "@/lib/google-sheets-sync-client";
 import { supabase } from "@/lib/supabase/client";
@@ -34,6 +33,28 @@ import {
   UserRound,
   Wallet,
 } from "lucide-react";
+
+const OrdersManager = dynamic(
+  () => import("@/components/admin/orders-manager").then((mod) => mod.OrdersManager),
+  {
+    loading: () => (
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+        Loading online orders...
+      </div>
+    ),
+  },
+);
+
+const PnlDashboard = dynamic(
+  () => import("@/components/pos/pnl-dashboard").then((mod) => mod.PnlDashboard),
+  {
+    loading: () => (
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+        Loading finance dashboard...
+      </div>
+    ),
+  },
+);
 
 type OrderStatus = "Queued" | "Printing" | "Completed";
 type OrderSource = "tiktok" | "telegram" | "viber" | "messenger" | "walk_in" | "website";

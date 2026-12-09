@@ -1,12 +1,26 @@
-import type { MetadataRoute } from "next";
+﻿import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Yein Studio POS",
-    short_name: "Yein POS",
-    start_url: "/pos",
+    name: "Yein Studio",
+    short_name: "Yein Studio",
+    description:
+      "Ready-made 3D printed objects and custom print services in Yangon.",
+    start_url: "/",
     display: "standalone",
-    background_color: "#f6f7f5",
-    theme_color: "#020617",
+    background_color: "#09090b",
+    theme_color: "#09090b",
+    icons: [
+      {
+        src: "/icon",
+        sizes: "64x64",
+        type: "image/png",
+      },
+      {
+        src: "/apple-icon",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
   };
 }

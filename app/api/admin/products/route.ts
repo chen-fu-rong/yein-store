@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { getAdminClient } from "@/lib/supabase/admin-auth";
 
 type ProductInput = {
@@ -87,6 +88,9 @@ export async function POST(request: Request) {
     return Response.json({ error: insertError.message }, { status: 500 });
   }
 
+  revalidatePath("/", "page");
+  revalidatePath("/store", "page");
+
   return Response.json({ product: data }, { status: 201 });
 }
 
@@ -156,6 +160,9 @@ export async function PATCH(request: Request) {
   }
   if (!data) return Response.json({ error: "Product not found." }, { status: 404 });
 
+  revalidatePath("/", "page");
+  revalidatePath("/store", "page");
+
   return Response.json({ product: data });
 }
 
@@ -189,6 +196,9 @@ export async function DELETE(request: Request) {
     return Response.json({ error: deleteError.message }, { status: 500 });
   }
   if (!data) return Response.json({ error: "Product not found." }, { status: 404 });
+
+  revalidatePath("/", "page");
+  revalidatePath("/store", "page");
 
   return Response.json({ success: true });
 }
