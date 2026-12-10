@@ -279,7 +279,7 @@ function parseOrderBoard(value: unknown): Order[] {
           return [];
         }
         const quantity = "quantity" in item ? numericValue(item.quantity) : null;
-        return [quantity !== null && quantity > 1 ? `${item.name} × ${quantity}` : item.name];
+        return [quantity !== null && quantity > 1 ? `${item.name} ? ${quantity}` : item.name];
       })
       .join(", ");
 
@@ -714,7 +714,7 @@ function NewOrderForm({
           className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-300 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus size={17} />
-          {disabled ? "Loading inventory…" : "Add custom print to cart"}
+          {disabled ? "Loading inventory..." : "Add custom print to cart"}
         </button>
       </form>
     </section>
@@ -894,7 +894,7 @@ function OrderCard({
           }}
           className="min-w-16 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {savingStatus ? "Saving…" : "Save"}
+          {savingStatus ? "Saving..." : "Save"}
         </button>
       </div>
     </article>
@@ -1921,12 +1921,13 @@ export function POSWorkspace() {
   async function copyCustomerMessage() {
     if (!createdOrder) return;
     const receiptUrl = `${window.location.origin}/receipt/${createdOrder.id}`;
+    const balanceText = balanceDue > 0 ? `??????? ${formatMMK(balanceDue)}` : "?????????????????";
     const message = [
-      `မင်္ဂလာပါ ${customerName.trim()}၊`,
-      `သင့်အော်ဒါ ${createdOrder.code} ကို လက်ခံရရှိပါပြီ။`,
-      `စုစုပေါင်း ${formatMMK(netTotal)}၊ ပေးချေပြီး ${formatMMK(paidAmount)}၊ ကျန်ငွေ ${formatMMK(balanceDue)} ဖြစ်ပါတယ်။`,
+      `????????? ${customerName.trim() || "Customer"} ?????`,
+      `Yein Studio ?? Order ${createdOrder.code} ????? ?????/???????? ?????????`,
+      `?????????? ${formatMMK(netTotal)} / ?????????? ${formatMMK(paidAmount)} / ${balanceText}`,
       `E-Voucher: ${receiptUrl}`,
-      "ကျေးဇူးတင်ပါတယ်။",
+      "????????????????",
     ].join("\n");
     try {
       await navigator.clipboard.writeText(message);
@@ -2003,12 +2004,15 @@ export function POSWorkspace() {
     <main className="min-h-screen min-w-0 overflow-x-hidden bg-slate-50 text-slate-900 print:bg-white print:p-0">
       <div className="studio-pos-content min-w-0 overflow-x-hidden">
         <div className="min-h-screen min-w-0 overflow-x-hidden lg:flex print:hidden">
-          <aside className="hidden w-56 shrink-0 flex-col bg-slate-950 text-slate-200 lg:sticky lg:top-0 lg:flex lg:h-screen">
-            <Link href="/" className="flex h-16 items-center gap-3 border-b border-white/10 px-5" aria-label="Yein Store home">
-              <BrandLogo className="size-9 rounded-lg" />
-              <span className="text-sm font-black tracking-wide text-white">YEIN POS</span>
+          <aside className="hidden w-60 shrink-0 flex-col border-r border-white/5 bg-slate-950 text-slate-200 lg:sticky lg:top-0 lg:flex lg:h-screen">
+            <Link href="/" className="flex h-[72px] items-center gap-3 border-b border-white/10 px-5" aria-label="Yein Store home">
+              <BrandLogo className="size-10 rounded-xl" />
+              <div>
+                <span className="block text-sm font-black tracking-wide text-white">YEIN POS</span>
+                <span className="block text-[11px] text-slate-400">Admin workspace</span>
+              </div>
             </Link>
-            <nav aria-label="POS views" className="flex-1 space-y-1 px-3 py-5">
+            <nav aria-label="POS views" className="flex-1 space-y-1.5 px-3 py-5">
               {POS_VIEWS.map((view) => {
                 const Icon = view.icon;
                 const badge = view.id === "register"
@@ -2030,43 +2034,48 @@ export function POSWorkspace() {
                       activeView === view.id ? "bg-white text-slate-950 shadow-sm" : "text-slate-300 hover:bg-white/10 hover:text-white"
                     }`}
                   >
-                    <Icon size={18} />
+                    <span className={`grid size-8 place-items-center rounded-lg ${activeView === view.id ? "bg-slate-900 text-white" : "bg-white/5 text-slate-300"}`}>
+                      <Icon size={16} />
+                    </span>
                     <span className="flex-1">{view.label}</span>
-                    {badge > 0 ? <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-800">{badge}</span> : null}
+                    {badge > 0 ? <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${activeView === view.id ? "bg-violet-100 text-violet-800" : "bg-white/10 text-slate-200"}`}>{badge}</span> : null}
                   </button>
                 );
               })}
             </nav>
             <div className="space-y-2 border-t border-white/10 p-3">
               <Link href="/" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white">
-                <Store size={16} /> Storefront <span className="ml-auto">↗</span>
+                <Store size={16} /> Storefront <span className="ml-auto">?</span>
               </Link>
               {signOutError ? <p role="alert" className="px-3 text-xs text-rose-300">{signOutError}</p> : null}
               <button type="button" onClick={() => void handleSignOut()} disabled={signOutBusy} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-50">
-                <LogOut size={16} /> {signOutBusy ? "Signing out…" : "Sign out"}
+                <LogOut size={16} /> {signOutBusy ? "Signing out..." : "Sign out"}
               </button>
             </div>
           </aside>
 
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-5 print:hidden">
+            <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 py-2 backdrop-blur sm:px-5 print:hidden">
               <div className="flex min-w-0 items-center gap-3">
-                <BrandLogo className="size-8 rounded-lg lg:hidden" />
-                <span className="truncate text-sm font-bold text-slate-900 lg:text-base">{activeViewTitle}</span>
+                <BrandLogo className="size-9 rounded-xl lg:hidden" />
+                <div className="min-w-0">
+                  <p className="hidden text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400 sm:block">Yein Studio</p>
+                  <span className="block truncate text-sm font-bold text-slate-900 sm:text-base">{activeViewTitle}</span>
+                </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <div className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1.5 ${syncHealth?.printer_online ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}>
+              <div className="flex shrink-0 items-center gap-2">
+                <div className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-sm ${syncHealth?.printer_online ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}>
                   <span className={`size-2 rounded-full ${syncHealth?.printer_online ? "bg-emerald-500" : "bg-slate-400"}`} />
                   <span className="text-[10px] font-semibold text-slate-700 sm:text-xs">
                     <span className="hidden sm:inline">Studio Sync: </span>
                     {syncHealth?.printer_online ? "Online" : "Offline"}
-                    {syncHealth ? <span className="hidden sm:inline"> · {formatSyncAge(syncHealth.last_synced_at, syncNow)}</span> : null}
+                    {syncHealth ? <span className="hidden md:inline"> ? {formatSyncAge(syncHealth.last_synced_at, syncNow)}</span> : null}
                   </span>
                 </div>
-                <Link href="/" aria-label="Open storefront" className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:hidden">
+                <Link href="/" aria-label="Open storefront" className="grid size-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 lg:hidden">
                   <Store size={17} />
                 </Link>
-                <button type="button" aria-label="Sign out" onClick={() => void handleSignOut()} disabled={signOutBusy} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 lg:hidden">
+                <button type="button" aria-label="Sign out" onClick={() => void handleSignOut()} disabled={signOutBusy} className="grid size-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 lg:hidden">
                   <LogOut size={17} />
                 </button>
               </div>
@@ -2088,12 +2097,12 @@ export function POSWorkspace() {
           <>
             <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_390px] print:hidden">
               <section className="min-w-0">
-                <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
+                <div className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
                   <button
                     type="button"
                     onClick={() => setAddTab("products")}
                     aria-pressed={addTab === "products"}
-                    className={`shrink-0 rounded-lg px-3 py-2.5 text-sm font-semibold ${addTab === "products" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                    className={`min-h-11 rounded-xl px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${addTab === "products" ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}
                   >
                     Ready-made
                   </button>
@@ -2101,17 +2110,17 @@ export function POSWorkspace() {
                     type="button"
                     onClick={() => setAddTab("custom")}
                     aria-pressed={addTab === "custom"}
-                    className={`shrink-0 rounded-lg px-3 py-2.5 text-sm font-semibold ${addTab === "custom" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                    className={`min-h-11 rounded-xl px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${addTab === "custom" ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}
                   >
-                    3D Print Calc
+                    3D Print
                   </button>
                   <button
                     type="button"
                     onClick={() => setAddTab("manual")}
                     aria-pressed={addTab === "manual"}
-                    className={`shrink-0 rounded-lg px-3 py-2.5 text-sm font-semibold ${addTab === "manual" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                    className={`min-h-11 rounded-xl px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${addTab === "manual" ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}
                   >
-                    Manual Item
+                    Manual
                   </button>
                 </div>
 
@@ -2165,7 +2174,7 @@ export function POSWorkspace() {
                     {productsError ? (
                       <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{productsError}</p>
                     ) : productsLoading ? (
-                      <p className="py-8 text-center text-sm text-slate-500">Loading inventory…</p>
+                      <p className="py-8 text-center text-sm text-slate-500">Loading inventory...</p>
                     ) : filteredProducts.length === 0 ? (
                       <p className="py-8 text-center text-sm text-slate-500">No matching products found.</p>
                     ) : (
@@ -2467,7 +2476,7 @@ export function POSWorkspace() {
                   </div>
                   <div className="flex items-center justify-between text-slate-500">
                     <span>Discount</span>
-                    <span>−{formatMMK(appliedDiscount)}</span>
+                    <span>-{formatMMK(appliedDiscount)}</span>
                   </div>
                   <div className="flex items-center justify-between pt-1 font-semibold text-slate-950">
                     <span>Net total</span>
@@ -2489,11 +2498,11 @@ export function POSWorkspace() {
                       <div>
                         <p className="text-sm font-bold text-emerald-900">Order saved successfully</p>
                         <p className="mt-1 text-xs text-emerald-800">
-                          {createdOrder.code} · {getOrderSourceLabel(orderSource)} · Total {formatMMK(netTotal)}
+                          {createdOrder.code} ? {getOrderSourceLabel(orderSource)} ? Total {formatMMK(netTotal)}
                         </p>
                       </div>
                       <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
-                        Paid {formatMMK(paidAmount)} · Due {formatMMK(balanceDue)}
+                        Paid {formatMMK(paidAmount)} ? Due {formatMMK(balanceDue)}
                       </span>
                     </div>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -2532,7 +2541,7 @@ export function POSWorkspace() {
                 ) : null}
                 <div className="mt-4 grid shrink-0 gap-2">
                   <button type="button" onClick={completeOrder} disabled={orderBusy || orderComplete || cart.length === 0} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300">
-                    <Printer size={17} />{orderBusy ? "Saving receipt…" : orderComplete ? documentType === "QUOTATION" ? "Quotation prepared" : "Order saved" : documentType === "QUOTATION" ? "Print Quotation" : "Complete Order"}
+                    <Printer size={17} />{orderBusy ? "Saving receipt..." : orderComplete ? (documentType === "QUOTATION" ? "Quotation ready" : "Order saved") : (documentType === "QUOTATION" ? "Create Quotation" : "Complete Order")}
                   </button>
                   {orderComplete ? <button type="button" onClick={startNewOrder} className="h-11 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50">Start a new order</button> : null}
                 </div>
@@ -2633,7 +2642,7 @@ export function POSWorkspace() {
           <>
           <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-              <SectionHeading eyebrow="Spoolman · live cache" title="Filament stock" description="Read-only spool balance and estimated material cost from the latest sync." />
+              <SectionHeading eyebrow="Spoolman ? live cache" title="Filament stock" description="Read-only spool balance and estimated material cost from the latest sync." />
               <span className="text-xs font-medium text-slate-500">{spools.length} materials</span>
             </div>
             {inventoryState === "fallback" ? (
@@ -2685,10 +2694,10 @@ export function POSWorkspace() {
                 </label>
               </div>
               <label className="block text-sm font-medium text-slate-700">Cloudinary image URL
-                <input required type="url" pattern="https://res\.cloudinary\.com/.+" value={productForm.image_url} onChange={(event) => setProductForm((form) => ({ ...form, image_url: event.target.value }))} placeholder="https://res.cloudinary.com/…" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" />
+                <input required type="url" pattern="https://res\.cloudinary\.com/.+" value={productForm.image_url} onChange={(event) => setProductForm((form) => ({ ...form, image_url: event.target.value }))} placeholder="https://res.cloudinary.com/..." className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" />
               </label>
               {inventoryMessageText ? <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{inventoryMessageText}</p> : null}
-              <button type="submit" disabled={productBusy} className="h-12 w-full rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">{productBusy ? "Saving…" : "Add product"}</button>
+              <button type="submit" disabled={productBusy} className="h-12 w-full rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">{productBusy ? "Saving..." : "Add product"}</button>
             </form>
 
             <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -2699,9 +2708,9 @@ export function POSWorkspace() {
                 </span>
               </div>
               {productsError ? <p role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{productsError}</p> : null}
-              {productsLoading ? <p className="py-8 text-center text-sm text-slate-500">Loading inventory…</p> : products.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No products in inventory yet.</p> : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[680px] text-left text-sm">
+              {productsLoading ? <p className="py-8 text-center text-sm text-slate-500">Loading inventory...</p> : products.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No products in inventory yet.</p> : (
+                <div className="-mx-1 overflow-x-auto px-1 pb-1">
+                  <table className="w-full min-w-[640px] text-left text-sm">
                     <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                       <tr><th className="pb-3 pr-3">Product</th><th className="pb-3 pr-3">Description</th><th className="pb-3 pr-3">Price</th><th className="pb-3 pr-3">Stock</th><th className="pb-3">Action</th></tr>
                     </thead>
@@ -2835,7 +2844,7 @@ export function POSWorkspace() {
               <div className="mt-5 flex justify-end gap-2">
                 <button type="button" onClick={() => setEditingOrder(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
                 <button type="button" disabled={orderEditBusy} onClick={() => void saveOrderEdit()} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
-                  {orderEditBusy ? "Saving…" : "Save changes"}
+                  {orderEditBusy ? "Saving..." : "Save changes"}
                 </button>
               </div>
             </section>
@@ -2849,7 +2858,7 @@ export function POSWorkspace() {
               <span>Made for makers</span>
             </footer>
           </div>
-          <nav aria-label="POS views" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden print:hidden">
+          <nav aria-label="POS views" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/96 px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 shadow-[0_-8px_24px_rgba(15,23,42,0.06)] backdrop-blur lg:hidden print:hidden">
             {POS_VIEWS.map((view) => {
               const Icon = view.icon;
               const badge = view.id === "register"
@@ -2867,13 +2876,13 @@ export function POSWorkspace() {
                   type="button"
                   onClick={() => setActiveView(view.id)}
                   aria-current={activeView === view.id ? "page" : undefined}
-                  className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-[10px] font-semibold transition-colors ${
-                    activeView === view.id ? "bg-violet-50 text-violet-800" : "text-slate-500 hover:bg-slate-50"
+                  className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors ${
+                    activeView === view.id ? "bg-violet-50 text-violet-800" : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
                   }`}
                 >
                   <Icon size={18} />
-                  <span>{view.mobileLabel}</span>
-                  {badge > 0 ? <span className="absolute right-1/4 top-1 size-4 rounded-full bg-violet-600 text-[9px] leading-4 text-white">{badge > 9 ? "9+" : badge}</span> : null}
+                  <span className="truncate">{view.mobileLabel}</span>
+                  {badge > 0 ? <span className="absolute right-[18%] top-1 min-w-4 rounded-full bg-violet-600 px-1 text-[9px] leading-4 text-white">{badge > 9 ? "9+" : badge}</span> : null}
                 </button>
               );
             })}
