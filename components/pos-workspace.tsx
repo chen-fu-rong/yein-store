@@ -2318,14 +2318,14 @@ export function POSWorkspace() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-slate-800">{item.name}</p>
                         <p className="mt-1 text-xs text-slate-500">
-                          {formatMMK(item.price)} · {item.kind === "custom" ? "Custom print" : item.kind === "manual" ? "Manual item" : "Ready-made"}
+                          {formatMMK(item.price)} ? {item.kind === "custom" ? "Custom print" : item.kind === "manual" ? "Manual item" : "Ready-made"}
                           {item.extraCost !== undefined && item.extraCost > 0
-                            ? ` · Parts/packaging ${formatMMK(item.extraCost ?? 0)}`
+                            ? ` ? Parts/packaging ${formatMMK(item.extraCost ?? 0)}`
                             : ""}
                           {item.kind === "custom" && (item.purgeGrams ?? 0) > 0
-                            ? ` · Purge ${item.purgeGrams}g`
+                            ? ` ? Purge ${item.purgeGrams}g`
                             : ""}
-                          {item.kind === "manual" && item.needs3DPrinting ? " · Needs 3D printing" : ""}
+                          {item.kind === "manual" && item.needs3DPrinting ? " ? Needs 3D printing" : ""}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -2667,7 +2667,7 @@ export function POSWorkspace() {
                       <span className="size-10 shrink-0 rounded-full border border-slate-200" style={{ backgroundColor: spool.colorHex }} aria-label={`${spool.name} color`} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-slate-900">{spool.name}</p>
-                        <p className="mt-1 text-xs tabular-nums text-slate-500">{hasBalance ? `${Math.round(remaining).toLocaleString()}g remaining` : "Balance unavailable"} · {formatMMK(spool.priceMMK / Math.max(spool.weightGrams, 1), 2)}/g</p>
+                        <p className="mt-1 text-xs tabular-nums text-slate-500">{hasBalance ? `${Math.round(remaining).toLocaleString()}g remaining` : "Balance unavailable"} ? {formatMMK(spool.priceMMK / Math.max(spool.weightGrams, 1), 2)}/g</p>
                       </div>
                       {lowStock ? <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800">Low stock</span> : null}
                     </article>
@@ -2709,42 +2709,77 @@ export function POSWorkspace() {
               </div>
               {productsError ? <p role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{productsError}</p> : null}
               {productsLoading ? <p className="py-8 text-center text-sm text-slate-500">Loading inventory...</p> : products.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No products in inventory yet.</p> : (
-                <div className="-mx-1 overflow-x-auto px-1 pb-1">
-                  <table className="w-full min-w-[640px] text-left text-sm">
-                    <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-                      <tr><th className="pb-3 pr-3">Product</th><th className="pb-3 pr-3">Description</th><th className="pb-3 pr-3">Price</th><th className="pb-3 pr-3">Stock</th><th className="pb-3">Action</th></tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {products.map((product) => (
-                        <tr key={product.id}>
-                          <td className="py-3 pr-3">
-                            <div className="flex items-center gap-3">
-                              <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-slate-100">
-                                {isCloudinaryImage(product.image_url) ? <Image src={product.image_url} alt="" fill sizes="48px" className="object-cover" /> : null}
+                <>
+                  <div className="space-y-3 md:hidden">
+                    {products.map((product) => (
+                      <article key={product.id} className="rounded-xl border border-slate-200 p-4">
+                        <div className="flex items-start gap-3">
+                          <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200">
+                            {isCloudinaryImage(product.image_url) ? <Image src={product.image_url} alt="" fill sizes="64px" className="object-cover" /> : null}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-slate-900">{product.name}</p>
+                                <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{product.description}</p>
                               </div>
-                              <span className="max-w-36 font-semibold text-slate-800">{product.name}</span>
+                              <span className="shrink-0 rounded-full bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 ring-1 ring-slate-200">{formatMMK(product.price)}</span>
                             </div>
-                          </td>
-                          <td className="max-w-48 truncate py-3 pr-3 text-slate-500">{product.description}</td>
-                          <td className="whitespace-nowrap py-3 pr-3 font-medium">{formatMMK(product.price)}</td>
-                          <td className="py-3 pr-3">
-                            <div className="flex items-center gap-2">
-                              <button type="button" aria-label={`Decrease ${product.name} stock`} disabled={product.stock === 0 || busyProductId === product.id} onClick={() => void changeStock(product, product.stock - 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40">−</button>
-                              <span className="w-8 text-center font-semibold">{product.stock}</span>
-                              <button type="button" aria-label={`Increase ${product.name} stock`} disabled={busyProductId === product.id} onClick={() => void changeStock(product, product.stock + 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200">+</button>
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Stock</span>
+                                <button type="button" aria-label={`Decrease ${product.name} stock`} disabled={product.stock === 0 || busyProductId === product.id} onClick={() => void changeStock(product, product.stock - 1)} className="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-40">?</button>
+                                <span className="w-8 text-center text-sm font-semibold tabular-nums text-slate-900">{product.stock}</span>
+                                <button type="button" aria-label={`Increase ${product.name} stock`} disabled={busyProductId === product.id} onClick={() => void changeStock(product, product.stock + 1)} className="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-700">+</button>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button type="button" disabled={busyProductId === product.id} onClick={() => openProductEdit(product)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Edit</button>
+                                <button type="button" disabled={busyProductId === product.id} onClick={() => void deleteProduct(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Delete</button>
+                              </div>
                             </div>
-                          </td>
-                          <td className="py-3">
-                            <div className="flex items-center gap-1">
-                              <button type="button" disabled={busyProductId === product.id} onClick={() => openProductEdit(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">Edit</button>
-                              <button type="button" disabled={busyProductId === product.id} onClick={() => void deleteProduct(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Delete</button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full min-w-[680px] text-left text-sm">
+                      <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                        <tr><th className="pb-3 pr-3">Product</th><th className="pb-3 pr-3">Description</th><th className="pb-3 pr-3">Price</th><th className="pb-3 pr-3">Stock</th><th className="pb-3">Action</th></tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {products.map((product) => (
+                          <tr key={product.id}>
+                            <td className="py-3 pr-3">
+                              <div className="flex items-center gap-3">
+                                <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-slate-100">
+                                  {isCloudinaryImage(product.image_url) ? <Image src={product.image_url} alt="" fill sizes="48px" className="object-cover" /> : null}
+                                </div>
+                                <span className="max-w-36 font-semibold text-slate-800">{product.name}</span>
+                              </div>
+                            </td>
+                            <td className="max-w-48 truncate py-3 pr-3 text-slate-500">{product.description}</td>
+                            <td className="whitespace-nowrap py-3 pr-3 font-medium">{formatMMK(product.price)}</td>
+                            <td className="py-3 pr-3">
+                              <div className="flex items-center gap-2">
+                                <button type="button" aria-label={`Decrease ${product.name} stock`} disabled={product.stock === 0 || busyProductId === product.id} onClick={() => void changeStock(product, product.stock - 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40">?</button>
+                                <span className="w-8 text-center font-semibold">{product.stock}</span>
+                                <button type="button" aria-label={`Increase ${product.name} stock`} disabled={busyProductId === product.id} onClick={() => void changeStock(product, product.stock + 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200">+</button>
+                              </div>
+                            </td>
+                            <td className="py-3">
+                              <div className="flex items-center gap-1">
+                                <button type="button" disabled={busyProductId === product.id} onClick={() => openProductEdit(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">Edit</button>
+                                <button type="button" disabled={busyProductId === product.id} onClick={() => void deleteProduct(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Delete</button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
               {inventoryMessageText ? <p role="status" className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{inventoryMessageText}</p> : null}
             </section>
