@@ -74,7 +74,7 @@ export function StudioVoucher({
           <div className="min-w-0">
             <h1 className="text-2xl font-black tracking-tight text-white print:text-slate-950">YEIN STUDIO</h1>
             <p className="mt-0.5 text-xs font-medium text-zinc-300 print:text-slate-600">
-              3D Printing &amp; Custom Fabrication · Yangon
+              3D Printing &amp; Custom Fabrication
             </p>
             <p className="mt-1 text-[10px] text-zinc-500 print:text-slate-500">
               yein.store · 09-5104519 · @applingg

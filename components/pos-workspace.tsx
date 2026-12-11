@@ -131,7 +131,7 @@ type InventoryState = "loading" | "live" | "fallback";
 type PosView = "register" | "queue" | "orders" | "inventory" | "pnl";
 
 const POS_VIEWS = [
-  { id: "register", label: "Register", mobileLabel: "Register", icon: ShoppingCart },
+  { id: "register", label: "New Sale", mobileLabel: "Sale", icon: ShoppingCart },
   { id: "queue", label: "Print Queue", mobileLabel: "Queue", icon: Printer },
   { id: "orders", label: "Online Orders", mobileLabel: "Orders", icon: ClipboardList },
   { id: "inventory", label: "Inventory", mobileLabel: "Stock", icon: Package },
@@ -1968,6 +1968,8 @@ export function POSWorkspace() {
     }
   }
 
+  function nowOrDate(now: number) { return now; }
+
   function formatSyncAge(timestamp: string, now: number) {
     const elapsedMinutes = Math.max(0, Math.floor((now - new Date(timestamp).getTime()) / 60_000));
     if (!Number.isFinite(elapsedMinutes)) return "time unknown";
@@ -1997,7 +1999,7 @@ export function POSWorkspace() {
     }
   }
 
-  const activeViewTitle = POS_VIEWS.find((view) => view.id === activeView)?.label ?? "Register";
+  const activeViewTitle = POS_VIEWS.find((view) => view.id === activeView)?.label ?? "New Sale";
   const activeQueueCount = orders.filter((order) => order.status !== "Completed").length;
 
   return (
@@ -2064,14 +2066,24 @@ export function POSWorkspace() {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <div className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-sm ${syncHealth?.printer_online ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}>
-                  <span className={`size-2 rounded-full ${syncHealth?.printer_online ? "bg-emerald-500" : "bg-slate-400"}`} />
-                  <span className="text-[10px] font-semibold text-slate-700 sm:text-xs">
-                    <span className="hidden sm:inline">Studio Sync: </span>
-                    {syncHealth?.printer_online ? "Online" : "Offline"}
-                    {syncHealth ? <span className="hidden md:inline"> ? {formatSyncAge(syncHealth.last_synced_at, syncNow)}</span> : null}
-                  </span>
-                </div>
+                {(() => {
+                  const ageMs = syncHealth ? nowOrDate(syncNow) - new Date(syncHealth.last_synced_at).getTime() : null;
+                  const isStale = ageMs === null ? true : ageMs > 20 * 60 * 1000;
+                  const online = Boolean(syncHealth?.printer_online) && !isStale;
+                  const label = !syncHealth ? "No sync data" : isStale ? "Sync stale" : syncHealth.printer_online ? "Printer online" : "Printer offline";
+                  const tone = online ? "border-emerald-200 bg-emerald-50" : isStale ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50";
+                  const dot = online ? "bg-emerald-500" : isStale ? "bg-amber-500" : "bg-slate-400";
+                  return (
+                    <div className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-sm ${tone}`} title={syncHealth ? `Last sync: ${new Date(syncHealth.last_synced_at).toLocaleString()}` : "No Bambuddy sync record yet"}>
+                      <span className={`size-2 rounded-full ${dot}`} />
+                      <span className="text-[10px] font-semibold text-slate-700 sm:text-xs">
+                        <span className="hidden sm:inline">Studio Sync: </span>
+                        {label}
+                        {syncHealth ? <span className="hidden md:inline"> ? {formatSyncAge(syncHealth.last_synced_at, syncNow)}</span> : null}
+                      </span>
+                    </div>
+                  );
+                })()}
                 <Link href="/" aria-label="Open storefront" className="grid size-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 lg:hidden">
                   <Store size={17} />
                 </Link>

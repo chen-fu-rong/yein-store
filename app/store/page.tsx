@@ -7,14 +7,14 @@ export const revalidate = 60;
 export const metadata = {
   title: "Store",
   description:
-    "Browse ready-made 3D printed pieces from Yein Studio. Thoughtfully designed objects crafted in Yangon, Myanmar.",
+    "Browse ready-made 3D printed pieces from Yein Studio. Thoughtfully designed objects crafted in Myanmar.",
   alternates: {
     canonical: "/store",
   },
   openGraph: {
     title: "Store | Yein Studio",
     description:
-      "Browse ready-made 3D printed pieces from Yein Studio, crafted in Yangon.",
+      "Browse ready-made 3D printed pieces from Yein Studio, crafted in Myanmar.",
     url: "/store",
     type: "website",
   },
@@ -60,7 +60,7 @@ export default async function StorePage() {
               <p className="text-xs font-semibold tracking-[0.2em] text-amber-400">READY-MADE COLLECTION</p>
               <h1 className="mt-3 text-5xl font-bold tracking-[-0.04em] text-white sm:text-6xl">Store</h1>
               <p className="mt-3 max-w-xl text-sm leading-6 text-zinc-400 sm:text-base">
-                Explore ready-made pieces from Yein Studio, crafted with care in Yangon.
+                Explore ready-made pieces from Yein Studio, crafted with care.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">

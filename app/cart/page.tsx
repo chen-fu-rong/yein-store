@@ -127,7 +127,7 @@ export default function CartPage() {
               <Link href="/checkout" className="mt-6 block">
                 <Button className="w-full">Proceed to Checkout</Button>
               </Link>
-              <p className="mt-4 text-center text-xs text-zinc-500">Secure checkout ? Yangon delivery / pickup</p>
+              <p className="mt-4 text-center text-xs text-zinc-500">Secure checkout ? Delivery / pickup</p>
             </aside>
           </div>
         )}

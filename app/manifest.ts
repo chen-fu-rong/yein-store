@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Yein Studio",
     short_name: "Yein Studio",
     description:
-      "Ready-made 3D printed objects and custom print services in Yangon.",
+      "Ready-made 3D printed objects and custom print services in Myanmar.",
     start_url: "/",
     display: "standalone",
     background_color: "#09090b",

@@ -73,7 +73,7 @@ export default async function Home() {
             Everyday objects, sculpted layer by layer.
           </h1>
           <p className="mt-6 max-w-lg text-base leading-7 text-zinc-400 sm:text-lg">
-            Thoughtful ready-made pieces and precise custom prints, made in Yangon.
+            Thoughtful ready-made pieces and precise custom prints, made with care.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <Link href="/store" className="inline-flex min-h-12 items-center justify-center rounded-full bg-white px-6 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200">
@@ -203,7 +203,7 @@ export default async function Home() {
           {[
             ["01", "Choose or send a file", "Select a ready-made object or share your model for a custom quote."],
             ["02", "Precision printing", "We prepare your design and print it with care, layer by layer."],
-            ["03", "Easy KPay & delivery", "Confirm payment and arrange pickup or delivery in Yangon."],
+            ["03", "Easy KPay & delivery", "Confirm payment and arrange pickup or delivery."],
           ].map(([number, title, description]) => (
             <article key={number} className="rounded-3xl border border-white/10 bg-[#111114] p-6 sm:p-7">
               <p className="text-xs font-semibold text-amber-400">{number}.</p>

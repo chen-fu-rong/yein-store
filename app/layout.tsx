@@ -16,15 +16,15 @@ const siteUrl =
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Yein Studio | 3D Printing & Custom Prints in Yangon",
+    default: "Yein Studio | 3D Printing & Custom Prints",
     template: "%s | Yein Studio",
   },
   description:
-    "Yein Studio creates thoughtful ready-made 3D printed objects and custom multi-color prints in Yangon, Myanmar.",
+    "Yein Studio creates thoughtful ready-made 3D printed objects and custom multi-color prints in Myanmar.",
   applicationName: "Yein Studio",
   keywords: [
     "Yein Studio",
-    "3D printing Yangon",
+    "3D printing Myanmar",
     "custom 3D print Myanmar",
     "FDM printing",
     "3D printed products",
@@ -33,9 +33,9 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   openGraph: {
-    title: "Yein Studio | 3D Printing & Custom Prints in Yangon",
+    title: "Yein Studio | 3D Printing & Custom Prints",
     description:
-      "Ready-made 3D printed objects and custom print services, made with care in Yangon.",
+      "Ready-made 3D printed objects and custom print services, made with care in Myanmar.",
     url: "/",
     siteName: "Yein Studio",
     locale: "en_US",
@@ -51,9 +51,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Yein Studio | 3D Printing & Custom Prints in Yangon",
+    title: "Yein Studio | 3D Printing & Custom Prints",
     description:
-      "Ready-made 3D printed objects and custom print services, made with care in Yangon.",
+      "Ready-made 3D printed objects and custom print services, made with care in Myanmar.",
     images: ["/opengraph-image"],
   },
   robots: {

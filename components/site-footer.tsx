@@ -12,7 +12,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-7 text-sm text-zinc-400 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-10">
         <div>
           <p className="text-xl font-bold tracking-[-0.04em] text-white">YEIN STUDIO</p>
-          <p className="mt-1 text-xs">Yangon ? Made with care</p>
+          <p className="mt-1 text-xs">Made with care in Myanmar</p>
         </div>
         <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
           <Link href="/store" className="transition hover:text-white">Store</Link>
