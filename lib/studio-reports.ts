@@ -1,4 +1,4 @@
-import "server-only";
+﻿import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -237,7 +237,7 @@ export async function buildStudioReport(
     actual_cost: numberValue(row.actual_cost),
     net_profit: numberValue(row.net_profit),
   }));
-  const runs = (runsResult.data ?? []) as ReportRun[];
+  const runs = ((runsResult.data ?? []) as (ReportRun & { exclude_from_pnl?: boolean })[]).filter((run) => run.exclude_from_pnl !== true);
   const expenses = (expensesResult.data ?? []).map((row): ReportExpense => ({
     id: row.id,
     expense_date: row.expense_date,
@@ -323,3 +323,4 @@ export async function buildStudioReport(
     expenses,
   };
 }
+

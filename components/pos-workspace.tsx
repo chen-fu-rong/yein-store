@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -20,6 +20,7 @@ import {
   Copy,
   Clock3,
   FileBox,
+  History,
   LogOut,
   Package,
   Pencil,
@@ -100,6 +101,33 @@ type UnlinkedPrintRun = {
   created_at: string;
 };
 
+type PrintRunHistoryItem = {
+  id: string;
+  order_id: string | null;
+  order_code: string | null;
+  order_customer: string | null;
+  order_total: number | null;
+  bambuddy_archive_id: number;
+  bambuddy_run_id: number;
+  filename: string;
+  status: string;
+  actual_grams: number;
+  filament_cost: number;
+  power_wear_cost: number;
+  total_cost: number;
+  duration_sec: number;
+  synced_via: string;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  is_internal: boolean;
+  exclude_from_pnl: boolean;
+  estimated_profit: number | null;
+  order_net_profit: number | null;
+  order_actual_cost: number | null;
+};
+
 type SyncHealth = {
   last_synced_at: string;
   printer_online: boolean;
@@ -128,13 +156,14 @@ type CartLine = {
 };
 
 type InventoryState = "loading" | "live" | "fallback";
-type PosView = "register" | "queue" | "orders" | "inventory" | "pnl";
+type PosView = "register" | "queue" | "orders" | "inventory" | "history" | "pnl";
 
 const POS_VIEWS = [
   { id: "register", label: "New Sale", mobileLabel: "Sale", icon: ShoppingCart },
   { id: "queue", label: "Print Queue", mobileLabel: "Queue", icon: Printer },
   { id: "orders", label: "Online Orders", mobileLabel: "Orders", icon: ClipboardList },
   { id: "inventory", label: "Inventory", mobileLabel: "Stock", icon: Package },
+  { id: "history", label: "Print History", mobileLabel: "History", icon: History },
   { id: "pnl", label: "Finance (P&L)", mobileLabel: "P&L", icon: BarChart3 },
 ] as const;
 
@@ -194,6 +223,22 @@ const statusStyles: Record<OrderStatus, { dot: string; badge: string }> = {
 
 function formatMMK(amount: number, maximumFractionDigits = 0) {
   return `${new Intl.NumberFormat("en-US", { maximumFractionDigits }).format(amount)} MMK`;
+}
+
+function formatDuration(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "0m";
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (h <= 0) return m + "m";
+  return m > 0 ? h + "h " + m + "m" : h + "h";
+}
+
+function printRunStatusTone(status: string) {
+  if (status === "completed") return "bg-emerald-50 text-emerald-700 ring-emerald-200";
+  if (status === "printing") return "bg-sky-50 text-sky-700 ring-sky-200";
+  if (status === "failed") return "bg-rose-50 text-rose-700 ring-rose-200";
+  if (status === "cancelled") return "bg-amber-50 text-amber-700 ring-amber-200";
+  return "bg-slate-100 text-slate-700 ring-slate-200";
 }
 
 function getOrderWorkflowError(error: unknown, fallback: string) {
@@ -507,7 +552,7 @@ function PricingCalculator({
             disabled
             className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-400"
           >
-            <option>Loading Bambuddy materials…</option>
+            <option>Loading Bambuddy materialsâ€¦</option>
           </select>
         ) : spools.length > 0 ? (
           <div className="relative">
@@ -519,8 +564,8 @@ function PricingCalculator({
             >
               {spools.map((spool) => (
                 <option key={spool.id} value={spool.id}>
-                  {spool.name} · {formatMMK(spool.priceMMK / spool.weightGrams, 2)} / g
-                  {spool.remainingGrams !== undefined ? ` · ${Math.round(spool.remainingGrams)}g left` : ""}
+                  {spool.name} Â· {formatMMK(spool.priceMMK / spool.weightGrams, 2)} / g
+                  {spool.remainingGrams !== undefined ? ` Â· ${Math.round(spool.remainingGrams)}g left` : ""}
                 </option>
               ))}
             </select>
@@ -552,7 +597,7 @@ function PricingCalculator({
           role={inventoryState === "fallback" ? "status" : undefined}
           className={`mt-2 text-xs ${inventoryState === "fallback" ? "text-amber-700" : "text-slate-400"}`}
         >
-          {inventoryState === "loading" ? "Loading Bambuddy materials…" : inventoryMessage}
+          {inventoryState === "loading" ? "Loading Bambuddy materialsâ€¦" : inventoryMessage}
         </p>
         {selectedSpool?.isLowStock ? (
           <p role="status" className="mt-1 text-xs font-medium text-amber-700">
@@ -633,7 +678,7 @@ function PricingCalculator({
             <dd className="font-medium text-slate-800">{formatMMK(SETUP_FEE)}</dd>
           </div>
           <div className="border-t border-slate-200 pt-2.5 text-xs text-slate-400">
-            Includes 10% failure buffer and 2× markup
+            Includes 10% failure buffer and 2Ã— markup
           </div>
         </dl>
       </details>
@@ -966,7 +1011,7 @@ function OrderBoard({
               <div className="space-y-3">
                 {loading ? (
                   <p className="rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-400">
-                    Loading orders…
+                    Loading ordersâ€¦
                   </p>
                 ) : columnOrders.length > 0 ? (
                   columnOrders.map((order) => (
@@ -1094,6 +1139,15 @@ export function POSWorkspace() {
   const [onlineOrderCount, setOnlineOrderCount] = useState(0);
   const [newOrderNotice, setNewOrderNotice] = useState("");
   const [unlinkedPrints, setUnlinkedPrints] = useState<UnlinkedPrintRun[]>([]);
+  const [printHistory, setPrintHistory] = useState<PrintRunHistoryItem[]>([]);
+  const [printHistoryLoading, setPrintHistoryLoading] = useState(false);
+  const [printHistoryError, setPrintHistoryError] = useState("");
+  const [printHistoryQuery, setPrintHistoryQuery] = useState("");
+  const [printHistoryStatus, setPrintHistoryStatus] = useState<"all" | "printing" | "completed" | "failed" | "cancelled">("all");
+  const [printHistoryPeriod, setPrintHistoryPeriod] = useState<"all" | "today" | "30d">("30d");
+  const [selectedPrintRunId, setSelectedPrintRunId] = useState<string | null>(null);
+  const [printHistoryBusyId, setPrintHistoryBusyId] = useState<string | null>(null);
+  const [selectedHistoryIds, setSelectedHistoryIds] = useState<Record<string, boolean>>({});
   const [syncHealth, setSyncHealth] = useState<SyncHealth | null>(null);
   const [syncError, setSyncError] = useState("");
   const [syncBusyId, setSyncBusyId] = useState<string | null>(null);
@@ -1141,6 +1195,29 @@ export function POSWorkspace() {
     }
   }, []);
 
+
+  const refreshPrintHistory = useCallback(async () => {
+    setPrintHistoryLoading(true);
+    setPrintHistoryError("");
+    try {
+      const params = new URLSearchParams({
+        q: printHistoryQuery.trim(),
+        status: printHistoryStatus,
+        period: printHistoryPeriod,
+        limit: "80",
+      });
+      const response = await fetch(`/api/admin/print-runs?${params.toString()}`, { cache: "no-store" });
+      const result = await readApiResponse(response);
+      const payload = result as { runs?: unknown };
+      const runs = Array.isArray(payload.runs) ? (payload.runs as PrintRunHistoryItem[]) : [];
+      setPrintHistory(runs);
+      setSelectedPrintRunId((current) => (current && runs.some((run) => run.id === current) ? current : runs[0]?.id ?? null));
+    } catch (error) {
+      setPrintHistoryError(error instanceof Error ? error.message : "Unable to load print history.");
+    } finally {
+      setPrintHistoryLoading(false);
+    }
+  }, [printHistoryPeriod, printHistoryQuery, printHistoryStatus]);
   const refreshStudioSync = useCallback(async () => {
     if (!supabase) return;
 
@@ -1206,6 +1283,14 @@ export function POSWorkspace() {
   }, [refreshOrderBoard, refreshStudioSync]);
 
   useEffect(() => {
+    if (activeView !== "history") return;
+    const timer = window.setTimeout(() => {
+      void refreshPrintHistory();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeView, refreshPrintHistory]);
+
+  useEffect(() => {
     const client = supabase;
     if (!client) return;
     const channel = client
@@ -1218,7 +1303,7 @@ export function POSWorkspace() {
           typeof newOrder.customer_name === "string" && newOrder.customer_name.trim()
             ? newOrder.customer_name.trim()
             : "a customer";
-        setNewOrderNotice(`🔔 New store order received from ${customerName}!`);
+        setNewOrderNotice(`ðŸ”” New store order received from ${customerName}!`);
         playOrderNotificationChime();
         if (noticeTimeout.current !== null) window.clearTimeout(noticeTimeout.current);
         noticeTimeout.current = window.setTimeout(() => setNewOrderNotice(""), 8_000);
@@ -1889,6 +1974,47 @@ export function POSWorkspace() {
     }
   }
 
+  async function togglePrintRunPnl(run: Pick<PrintRunHistoryItem, "id" | "exclude_from_pnl">, exclude: boolean) {
+    setPrintHistoryBusyId(run.id);
+    setPrintHistoryError("");
+    try {
+      const response = await fetch("/api/admin/print-runs", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: run.id, exclude_from_pnl: exclude }),
+      });
+      await readApiResponse(response);
+      setPrintHistory((current) => current.map((item) => item.id === run.id ? { ...item, exclude_from_pnl: exclude } : item));
+    } catch (error) {
+      setPrintHistoryError(error instanceof Error ? error.message : "Unable to update print run.");
+    } finally {
+      setPrintHistoryBusyId(null);
+    }
+  }
+
+  async function bulkSetPrintRunPnl(exclude: boolean) {
+    const ids = printHistory.filter((run) => selectedHistoryIds[run.id]).map((run) => run.id);
+    if (ids.length === 0) return;
+    setPrintHistoryError("");
+    for (const id of ids) {
+      setPrintHistoryBusyId(id);
+      try {
+        const response = await fetch("/api/admin/print-runs", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, exclude_from_pnl: exclude }),
+        });
+        await readApiResponse(response);
+        setPrintHistory((current) => current.map((item) => item.id === id ? { ...item, exclude_from_pnl: exclude } : item));
+      } catch (error) {
+        setPrintHistoryError(error instanceof Error ? error.message : "Unable to update selected print runs.");
+        break;
+      } finally {
+        setPrintHistoryBusyId(null);
+      }
+    }
+  }
+
   async function deletePrintRun(run: UnlinkedPrintRun) {
     if (!window.confirm(`Delete print run "${run.filename}"? This also removes its waste/cost from P&L totals.`)) return;
     if (!supabase) {
@@ -2341,7 +2467,7 @@ export function POSWorkspace() {
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <button type="button" aria-label={`Decrease ${item.name} quantity`} disabled={orderComplete} onClick={() => updateQuantity(item, item.quantity - 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-50">−</button>
+                        <button type="button" aria-label={`Decrease ${item.name} quantity`} disabled={orderComplete} onClick={() => updateQuantity(item, item.quantity - 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-50">âˆ’</button>
                         <span className="w-5 text-center text-sm font-semibold">{item.quantity}</span>
                         <button type="button" aria-label={`Increase ${item.name} quantity`} disabled={orderComplete || (item.productId ? (products.find((p) => p.id === item.productId)?.stock ?? 0) <= item.quantity : false)} onClick={() => updateQuantity(item, item.quantity + 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-50">+</button>
                       </div>
@@ -2361,7 +2487,7 @@ export function POSWorkspace() {
                   </label>
                   <label className="text-sm font-medium text-slate-700">
                     Customer phone
-                    <input type="tel" value={customerPhone} disabled={orderComplete} onChange={(event) => setCustomerPhone(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400" placeholder="+95…" />
+                    <input type="tel" value={customerPhone} disabled={orderComplete} onChange={(event) => setCustomerPhone(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-slate-400" placeholder="+95â€¦" />
                   </label>
                 </div>
                 <fieldset className="mt-4">
@@ -2408,7 +2534,7 @@ export function POSWorkspace() {
                       value={customerAddress}
                       disabled={orderComplete}
                       onChange={(event) => setCustomerAddress(event.target.value)}
-                      placeholder="Address, township, courier instructions…"
+                      placeholder="Address, township, courier instructionsâ€¦"
                       className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-slate-400 disabled:bg-slate-50"
                     />
                   </label>
@@ -2600,7 +2726,7 @@ export function POSWorkspace() {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-slate-900">{run.filename}</p>
                         <p className="mt-1 text-xs text-slate-500">
-                          {run.status} · {run.actual_grams}g · {run.duration_sec}s · cost {formatMMK(run.filament_cost + run.power_wear_cost)}
+                          {run.status} Â· {run.actual_grams}g Â· {run.duration_sec}s Â· cost {formatMMK(run.filament_cost + run.power_wear_cost)}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -2612,7 +2738,7 @@ export function POSWorkspace() {
                         >
                           <option value="">Select POS order</option>
                           {orders.map((order) => (
-                            <option key={order.id} value={order.id}>{order.orderCode} · {order.customer}</option>
+                            <option key={order.id} value={order.id}>{order.orderCode} Â· {order.customer}</option>
                           ))}
                         </select>
                         <button
@@ -2797,9 +2923,212 @@ export function POSWorkspace() {
             </section>
           </section>
           </>
-        ) : (
+        ) : activeView === "history" ? (
+          <section className="space-y-5 print:hidden">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <SectionHeading
+                  eyebrow="Bambuddy print runs"
+                  title="Print history"
+                  description="Review every synced print, inspect full details, and choose which runs count in P&L."
+                />
+                <button
+                  type="button"
+                  onClick={() => void refreshPrintHistory()}
+                  className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Refresh
+                </button>
+              </div>
+
+              <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_180px_180px_auto]">
+                <label className="text-xs font-semibold text-slate-700">
+                  Search
+                  <input
+                    value={printHistoryQuery}
+                    onChange={(event) => setPrintHistoryQuery(event.target.value)}
+                    placeholder="Filename or archive ID"
+                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Status
+                  <select
+                    value={printHistoryStatus}
+                    onChange={(event) => setPrintHistoryStatus(event.target.value as "all" | "printing" | "completed" | "failed" | "cancelled")}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
+                  >
+                    <option value="all">All statuses</option>
+                    <option value="printing">Printing</option>
+                    <option value="completed">Completed</option>
+                    <option value="failed">Failed</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Period
+                  <select
+                    value={printHistoryPeriod}
+                    onChange={(event) => setPrintHistoryPeriod(event.target.value as "all" | "today" | "30d")}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
+                  >
+                    <option value="all">All time</option>
+                    <option value="today">Today</option>
+                    <option value="30d">Last 30 days</option>
+                  </select>
+                </label>
+                <div className="flex items-end gap-2">
+                  <button type="button" onClick={() => void bulkSetPrintRunPnl(false)} className="h-10 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
+                    Include in P&amp;L
+                  </button>
+                  <button type="button" onClick={() => void bulkSetPrintRunPnl(true)} className="h-10 rounded-lg border border-amber-200 bg-amber-50 px-3 text-xs font-semibold text-amber-800 hover:bg-amber-100">
+                    Exclude from P&amp;L
+                  </button>
+                </div>
+              </div>
+
+              {printHistoryError ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{printHistoryError}</p> : null}
+
+              <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+                <div className="overflow-hidden rounded-xl border border-slate-200">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[760px] text-left text-sm">
+                      <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                        <tr>
+                          <th className="px-4 py-3">Select</th>
+                          <th className="px-4 py-3">Print</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-right">Cost</th>
+                          <th className="px-4 py-3 text-right">Profit</th>
+                          <th className="px-4 py-3">P&amp;L</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {printHistoryLoading ? (
+                          <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">Loading print history...</td></tr>
+                        ) : printHistory.length === 0 ? (
+                          <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">No print runs found.</td></tr>
+                        ) : printHistory.map((run) => {
+                          const selected = selectedPrintRunId === run.id;
+                          return (
+                            <tr key={run.id} className={selected ? "bg-violet-50/60" : "hover:bg-slate-50"}>
+                              <td className="px-4 py-3">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select ${run.filename}`}
+                                  checked={Boolean(selectedHistoryIds[run.id])}
+                                  onChange={(event) => setSelectedHistoryIds((current) => ({ ...current, [run.id]: event.target.checked }))}
+                                  className="size-4 rounded border-slate-300"
+                                />
+                              </td>
+                              <td className="px-4 py-3">
+                                <button type="button" onClick={() => setSelectedPrintRunId(run.id)} className="text-left">
+                                  <p className="max-w-[280px] truncate font-semibold text-slate-900">{run.filename}</p>
+                                  <p className="mt-0.5 text-xs text-slate-500">{new Date(run.created_at).toLocaleString()} · {run.actual_grams}g · {formatDuration(run.duration_sec)}</p>
+                                  <p className="mt-0.5 text-xs text-slate-400">{run.order_code ? `${run.order_code}${run.order_customer ? ` · ${run.order_customer}` : ""}` : "Unlinked"}</p>
+                                </button>
+                              </td>
+                              <td className="px-4 py-3">
+                                <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${printRunStatusTone(run.status)}`}>{run.status}</span>
+                              </td>
+                              <td className="px-4 py-3 text-right tabular-nums text-slate-700">{formatMMK(run.total_cost)}</td>
+                              <td className={`px-4 py-3 text-right tabular-nums font-semibold ${run.estimated_profit === null ? "text-slate-400" : run.estimated_profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                                {run.estimated_profit === null ? "—" : formatMMK(run.estimated_profit)}
+                              </td>
+                              <td className="px-4 py-3">
+                                <button
+                                  type="button"
+                                  disabled={printHistoryBusyId === run.id}
+                                  onClick={() => void togglePrintRunPnl(run, !run.exclude_from_pnl)}
+                                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50 ${run.exclude_from_pnl ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}
+                                >
+                                  {run.exclude_from_pnl ? "Excluded" : "Included"}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                  {(() => {
+                    const run = printHistory.find((item) => item.id === selectedPrintRunId) ?? printHistory[0] ?? null;
+                    if (!run) return <p className="text-sm text-slate-500">Select a print run to see full details.</p>;
+                    const profitValue = run.estimated_profit;
+                    return (
+                      <div className="space-y-4">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Selected print</p>
+                          <h3 className="mt-1 break-words text-base font-semibold text-slate-950">{run.filename}</h3>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${printRunStatusTone(run.status)}`}>{run.status}</span>
+                            <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${run.exclude_from_pnl ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>
+                              {run.exclude_from_pnl ? "Excluded from P&L" : "Included in P&L"}
+                            </span>
+                            {run.is_internal ? <span className="inline-flex rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700">Internal</span> : null}
+                          </div>
+                        </div>
+
+                        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                          <div><dt className="text-xs text-slate-500">Archive / Run ID</dt><dd className="font-medium text-slate-900">{run.bambuddy_archive_id} / {run.bambuddy_run_id}</dd></div>
+                          <div><dt className="text-xs text-slate-500">Synced via</dt><dd className="font-medium text-slate-900">{run.synced_via}</dd></div>
+                          <div><dt className="text-xs text-slate-500">Created</dt><dd className="font-medium text-slate-900">{new Date(run.created_at).toLocaleString()}</dd></div>
+                          <div><dt className="text-xs text-slate-500">Updated</dt><dd className="font-medium text-slate-900">{new Date(run.updated_at).toLocaleString()}</dd></div>
+                          <div><dt className="text-xs text-slate-500">Started</dt><dd className="font-medium text-slate-900">{run.started_at ? new Date(run.started_at).toLocaleString() : "—"}</dd></div>
+                          <div><dt className="text-xs text-slate-500">Completed</dt><dd className="font-medium text-slate-900">{run.completed_at ? new Date(run.completed_at).toLocaleString() : "—"}</dd></div>
+                          <div><dt className="text-xs text-slate-500">Duration</dt><dd className="font-medium text-slate-900">{formatDuration(run.duration_sec)} ({run.duration_sec}s)</dd></div>
+                          <div><dt className="text-xs text-slate-500">Actual grams</dt><dd className="font-medium text-slate-900">{run.actual_grams} g</dd></div>
+                          <div><dt className="text-xs text-slate-500">Filament cost</dt><dd className="font-medium text-slate-900">{formatMMK(run.filament_cost)}</dd></div>
+                          <div><dt className="text-xs text-slate-500">Power/wear cost</dt><dd className="font-medium text-slate-900">{formatMMK(run.power_wear_cost)}</dd></div>
+                          <div><dt className="text-xs text-slate-500">Total print cost</dt><dd className="font-semibold text-slate-950">{formatMMK(run.total_cost)}</dd></div>
+                          <div><dt className="text-xs text-slate-500">Linked order</dt><dd className="font-medium text-slate-900">{run.order_code ? `${run.order_code}${run.order_customer ? ` · ${run.order_customer}` : ""}` : "Unlinked"}</dd></div>
+                        </dl>
+
+                        <div className="rounded-xl border border-slate-200 bg-white p-4">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Auto profit</p>
+                          {run.order_id ? (
+                            <>
+                              <p className={`mt-2 text-2xl font-bold ${profitValue !== null && profitValue >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                                {profitValue === null ? "—" : formatMMK(profitValue)}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                Estimated for this run: order total ({formatMMK(run.order_total ?? 0)}) minus this run cost ({formatMMK(run.total_cost)}).
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                Order net profit (all linked costs): {formatMMK(run.order_net_profit ?? 0)} · Order actual cost: {formatMMK(run.order_actual_cost ?? 0)}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="mt-2 text-2xl font-bold text-slate-400">No linked order</p>
+                              <p className="mt-1 text-xs text-slate-500">Link this print to an order to calculate profit. Cost is tracked as {formatMMK(run.total_cost)}.</p>
+                            </>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={printHistoryBusyId === run.id}
+                            onClick={() => void togglePrintRunPnl(run, !run.exclude_from_pnl)}
+                            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                          >
+                            {run.exclude_from_pnl ? "Include in P&L" : "Exclude from P&L"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : activeView === "pnl" ? (
           <PnlDashboard />
-        )}
+        ) : null}
 
         {editingProduct ? (
           <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Edit ${editingProduct.name}`}>
@@ -2837,7 +3166,7 @@ export function POSWorkspace() {
               <div className="mt-5 flex justify-end gap-2">
                 <button type="button" onClick={() => setEditingProduct(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
                 <button type="submit" disabled={busyProductId === editingProduct.id} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
-                  {busyProductId === editingProduct.id ? "Saving…" : "Save changes"}
+                  {busyProductId === editingProduct.id ? "Savingâ€¦" : "Save changes"}
                 </button>
               </div>
             </form>
@@ -2961,3 +3290,5 @@ export function POSWorkspace() {
     </main>
   );
 }
+
+
