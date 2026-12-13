@@ -1335,6 +1335,7 @@ export function POSWorkspace() {
   const [selectedPrintRunId, setSelectedPrintRunId] = useState<string | null>(null);
   const [printHistoryBusyId, setPrintHistoryBusyId] = useState<string | null>(null);
   const [selectedHistoryIds, setSelectedHistoryIds] = useState<Record<string, boolean>>({});
+  const [historyLinkTarget, setHistoryLinkTarget] = useState("");
   const [syncHealth, setSyncHealth] = useState<SyncHealth | null>(null);
   const [syncError, setSyncError] = useState("");
   const [syncBusyId, setSyncBusyId] = useState<string | null>(null);
@@ -1445,6 +1446,13 @@ export function POSWorkspace() {
       const payload = result as { runs?: unknown };
       const runs = Array.isArray(payload.runs) ? (payload.runs as PrintRunHistoryItem[]) : [];
       setPrintHistory(runs);
+      setSelectedHistoryIds((current) =>
+        Object.fromEntries(
+          runs
+            .filter((run) => current[run.id])
+            .map((run) => [run.id, true]),
+        ),
+      );
       setSelectedPrintRunId((current) => (current && runs.some((run) => run.id === current) ? current : runs[0]?.id ?? null));
     } catch (error) {
       setPrintHistoryError(error instanceof Error ? error.message : "Unable to load print history.");
@@ -2362,6 +2370,32 @@ export function POSWorkspace() {
     }
   }
 
+  async function linkHistoryPrintRun(run: PrintRunHistoryItem) {
+    if (!historyLinkTarget) {
+      setPrintHistoryError("Select a POS order before linking the print.");
+      return;
+    }
+    if (!supabase) {
+      setPrintHistoryError("Supabase is not configured. The print could not be linked.");
+      return;
+    }
+    setPrintHistoryBusyId(run.id);
+    setPrintHistoryError("");
+    try {
+      const { error } = await supabase.rpc("link_pos_print_run_to_order", {
+        p_print_run_id: run.id,
+        p_order_id: historyLinkTarget,
+      });
+      if (error) throw error;
+      setHistoryLinkTarget("");
+      await Promise.all([refreshPrintHistory(), refreshOrderBoard(), refreshStudioSync()]);
+    } catch (error) {
+      setPrintHistoryError(error instanceof Error ? error.message : "Unable to link print run to the order.");
+    } finally {
+      setPrintHistoryBusyId(null);
+    }
+  }
+
   async function bulkSetPrintRunPnl(exclude: boolean) {
     const ids = printHistory.filter((run) => selectedHistoryIds[run.id]).map((run) => run.id);
     if (ids.length === 0) return;
@@ -2383,6 +2417,7 @@ export function POSWorkspace() {
         setPrintHistoryBusyId(null);
       }
     }
+    setSelectedHistoryIds({});
   }
 
   async function deletePrintRun(run: UnlinkedPrintRun) {
@@ -3387,7 +3422,10 @@ export function POSWorkspace() {
                   Search
                   <input
                     value={printHistoryQuery}
-                    onChange={(event) => setPrintHistoryQuery(event.target.value)}
+                    onChange={(event) => {
+                      setPrintHistoryQuery(event.target.value);
+                      setSelectedHistoryIds({});
+                    }}
                     placeholder="Filename or archive ID"
                     className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm"
                   />
@@ -3396,7 +3434,10 @@ export function POSWorkspace() {
                   Status
                   <select
                     value={printHistoryStatus}
-                    onChange={(event) => setPrintHistoryStatus(event.target.value as "all" | "printing" | "completed" | "failed" | "cancelled")}
+                    onChange={(event) => {
+                      setPrintHistoryStatus(event.target.value as "all" | "printing" | "completed" | "failed" | "cancelled");
+                      setSelectedHistoryIds({});
+                    }}
                     className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
                   >
                     <option value="all">All statuses</option>
@@ -3410,7 +3451,10 @@ export function POSWorkspace() {
                   Period
                   <select
                     value={printHistoryPeriod}
-                    onChange={(event) => setPrintHistoryPeriod(event.target.value as "all" | "today" | "30d")}
+                    onChange={(event) => {
+                      setPrintHistoryPeriod(event.target.value as "all" | "today" | "30d");
+                      setSelectedHistoryIds({});
+                    }}
                     className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
                   >
                     <option value="all">All time</option>
@@ -3436,7 +3480,23 @@ export function POSWorkspace() {
                     <table className="w-full min-w-[760px] text-left text-sm">
                       <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                         <tr>
-                          <th className="px-4 py-3">Select</th>
+                          <th className="px-4 py-3">
+                            <input
+                              type="checkbox"
+                              aria-label="Select all print history rows"
+                              disabled={printHistoryLoading || printHistory.length === 0}
+                              checked={printHistory.length > 0 && printHistory.every((run) => selectedHistoryIds[run.id])}
+                              onChange={(event) => {
+                                const checked = event.target.checked;
+                                setSelectedHistoryIds(
+                                  checked
+                                    ? Object.fromEntries(printHistory.map((run) => [run.id, true]))
+                                    : {},
+                                );
+                              }}
+                              className="size-4 rounded border-slate-300"
+                            />
+                          </th>
                           <th className="px-4 py-3">Print</th>
                           <th className="px-4 py-3">Status</th>
                           <th className="px-4 py-3 text-right">Cost</th>
@@ -3559,6 +3619,31 @@ export function POSWorkspace() {
                           >
                             {run.exclude_from_pnl ? "Include in P&L" : "Exclude from P&L"}
                           </button>
+                          {!run.order_id ? (
+                            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-end">
+                              <select
+                                aria-label={`Order for ${run.filename}`}
+                                value={historyLinkTarget}
+                                onChange={(event) => setHistoryLinkTarget(event.target.value)}
+                                className="h-10 min-w-52 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700"
+                              >
+                                <option value="">Select POS order</option>
+                                {orders.map((order) => (
+                                  <option key={order.id} value={order.id}>
+                                    {order.orderCode} · {order.customer}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={printHistoryBusyId === run.id || !historyLinkTarget}
+                                onClick={() => void linkHistoryPrintRun(run)}
+                                className="h-10 rounded-lg bg-violet-600 px-3 text-xs font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {printHistoryBusyId === run.id ? "Linking..." : "Link to order"}
+                              </button>
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     );
