@@ -60,6 +60,16 @@ const PnlDashboard = dynamic(
 type OrderStatus = "Queued" | "Printing" | "Completed";
 type OrderSource = "tiktok" | "telegram" | "viber" | "messenger" | "walk_in" | "website";
 
+type OrderPayment = {
+  id: string;
+  amount: number;
+  payment_type: string;
+  note: string;
+  recorded_at: string;
+};
+
+type QuotationStatus = "draft" | "quoted" | "confirmed" | "converted" | "cancelled" | "expired";
+
 type Order = {
   id: string;
   orderNumber: string;
@@ -78,6 +88,11 @@ type Order = {
   customerAddress: string;
   subtotal: number;
   discountAmount: number;
+  documentType: "quotation" | "receipt";
+  quotationStatus: QuotationStatus | null;
+  quotationDeposit: number;
+  paymentStatus: "pending" | "verified" | "rejected" | "deposit_paid";
+  payments: OrderPayment[];
 };
 
 type Spool = {
@@ -131,7 +146,12 @@ type PrintRunHistoryItem = {
 type SyncHealth = {
   last_synced_at: string;
   printer_online: boolean;
+  last_archive_time: string | null;
 };
+
+// The sidecar syncs every five minutes; anything older than this is treated as stale
+// so a dead sidecar never looks like a healthy printer.
+const SYNC_STALE_MS = 20 * 60 * 1000;
 
 type Product = {
   id: string;
@@ -233,6 +253,48 @@ function formatDuration(seconds: number) {
   return m > 0 ? h + "h " + m + "m" : h + "h";
 }
 
+function formatYangonDateTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Yangon",
+  }).format(date);
+}
+
+function toDateTimeLocalValue(date: Date) {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function getPaymentStatusMeta(status: Order["paymentStatus"], paidAmount: number, total: number) {
+  if (status === "verified" || (total > 0 && paidAmount >= total)) {
+    return { label: "Paid in full", className: "bg-emerald-50 text-emerald-700 ring-emerald-200" };
+  }
+  if (status === "deposit_paid" || (paidAmount > 0 && paidAmount < total)) {
+    return { label: "Half paid / deposit", className: "bg-amber-50 text-amber-800 ring-amber-200" };
+  }
+  if (status === "rejected") {
+    return { label: "Payment rejected", className: "bg-rose-50 text-rose-700 ring-rose-200" };
+  }
+  return { label: "Not paid yet", className: "bg-slate-100 text-slate-700 ring-slate-200" };
+}
+
+function getQuotationStatusMeta(status: QuotationStatus | null) {
+  switch (status) {
+    case "draft": return { label: "Draft", className: "bg-slate-100 text-slate-700 ring-slate-200" };
+    case "quoted": return { label: "Quoted", className: "bg-indigo-50 text-indigo-700 ring-indigo-200" };
+    case "confirmed": return { label: "Confirmed", className: "bg-amber-50 text-amber-800 ring-amber-200" };
+    case "converted": return { label: "Converted", className: "bg-emerald-50 text-emerald-700 ring-emerald-200" };
+    case "cancelled": return { label: "Cancelled", className: "bg-rose-50 text-rose-700 ring-rose-200" };
+    case "expired": return { label: "Expired", className: "bg-zinc-100 text-zinc-700 ring-zinc-200" };
+    default: return null;
+  }
+}
+
+
+
 function printRunStatusTone(status: string) {
   if (status === "completed") return "bg-emerald-50 text-emerald-700 ring-emerald-200";
   if (status === "printing") return "bg-sky-50 text-sky-700 ring-sky-200";
@@ -328,6 +390,27 @@ function parseOrderBoard(value: unknown): Order[] {
       })
       .join(", ");
 
+    const payments = Array.isArray(order.payments)
+      ? order.payments.flatMap((payment) => {
+          if (typeof payment !== "object" || payment === null) return [];
+          const p = payment as Record<string, unknown>;
+          const amount = numericValue(p.amount);
+          if (
+            typeof p.id !== "string" ||
+            amount === null ||
+            typeof p.payment_type !== "string" ||
+            typeof p.recorded_at !== "string"
+          ) return [];
+          return [{
+            id: p.id,
+            amount,
+            payment_type: p.payment_type,
+            note: typeof p.note === "string" ? p.note : "",
+            recorded_at: p.recorded_at,
+          }];
+        })
+      : [];
+
     return {
       id: order.id,
       orderNumber: order.order_number,
@@ -346,6 +429,22 @@ function parseOrderBoard(value: unknown): Order[] {
       customerAddress: typeof order.customer_address === "string" ? order.customer_address : "",
       subtotal,
       discountAmount,
+      documentType: order.document_type === "quotation" ? "quotation" : "receipt",
+      quotationStatus:
+        order.quotation_status === "draft" ||
+        order.quotation_status === "quoted" ||
+        order.quotation_status === "confirmed" ||
+        order.quotation_status === "converted" ||
+        order.quotation_status === "cancelled" ||
+        order.quotation_status === "expired"
+          ? order.quotation_status
+          : (order.document_type === "quotation" ? "quoted" : null),
+      quotationDeposit: numericValue(order.quotation_deposit) ?? 0,
+      paymentStatus:
+        order.payment_status === "verified" || order.payment_status === "deposit_paid" || order.payment_status === "rejected"
+          ? order.payment_status
+          : "pending",
+      payments,
     };
   });
 }
@@ -772,6 +871,7 @@ function OrderCard({
   onSaveStatus,
   onArchive,
   onCollectBalance,
+  onSetQuotationStatus,
   onEdit,
   onDelete,
 }: {
@@ -779,7 +879,8 @@ function OrderCard({
   onAdvanceStatus: (orderId: string) => Promise<void>;
   onSaveStatus: (orderId: string, status: OrderStatus) => Promise<boolean>;
   onArchive: (orderId: string) => void;
-  onCollectBalance: (orderId: string, balanceDue: number) => Promise<void>;
+  onCollectBalance: (orderId: string) => void;
+  onSetQuotationStatus: (orderId: string, status: QuotationStatus) => Promise<void>;
   onEdit: (order: Order) => void;
   onDelete: (order: Order) => Promise<void>;
 }) {
@@ -814,12 +915,23 @@ function OrderCard({
           {order.status}
         </span>
       </div>
-      <div className="mt-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${order.documentType === "quotation" ? "bg-indigo-50 text-indigo-700 ring-indigo-200" : "bg-emerald-50 text-emerald-700 ring-emerald-200"}`}>
+          {order.documentType === "quotation" ? "Quotation" : "Receipt"}
+        </span>
+        {order.documentType === "quotation" && getQuotationStatusMeta(order.quotationStatus) ? (
+          <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${getQuotationStatusMeta(order.quotationStatus)!.className}`}>
+            {getQuotationStatusMeta(order.quotationStatus)!.label}
+          </span>
+        ) : null}
+        <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${getPaymentStatusMeta(order.paymentStatus, order.paidAmount, order.price).className}`}>
+          {getPaymentStatusMeta(order.paymentStatus, order.paidAmount, order.price).label}
+        </span>
         <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200">
           {getOrderSourceLabel(order.source)}
         </span>
         {order.customerHandle ? (
-          <span className="ml-2 text-[11px] text-slate-500">{order.customerHandle}</span>
+          <span className="text-[11px] text-slate-500">{order.customerHandle}</span>
         ) : null}
       </div>
       <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-violet-50 px-3 py-2">
@@ -845,6 +957,39 @@ function OrderCard({
         <span className="text-xs text-slate-400">Total</span>
         <span className="text-sm font-semibold text-slate-900">{formatMMK(order.price)}</span>
       </div>
+      <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+        <div className="flex items-center justify-between gap-2">
+          <span>Paid</span>
+          <span className="font-semibold text-slate-800">{formatMMK(order.paidAmount)}</span>
+        </div>
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <span>Balance</span>
+          <span className={`font-semibold ${order.balanceDue > 0 ? "text-amber-700" : "text-emerald-700"}`}>{formatMMK(order.balanceDue)}</span>
+        </div>
+        {order.documentType === "quotation" && order.quotationDeposit > 0 && order.paidAmount === 0 ? (
+          <div className="mt-1 flex items-center justify-between gap-2 border-t border-slate-200 pt-1">
+            <span>Deposit requested</span>
+            <span className="font-semibold text-amber-700">{formatMMK(order.quotationDeposit)}</span>
+          </div>
+        ) : null}
+      </div>
+      {order.payments.length > 0 ? (
+        <details className="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+          <summary className="cursor-pointer text-[11px] font-semibold text-slate-700">Payment history ({order.payments.length})</summary>
+          <div className="mt-2 space-y-1.5">
+            {order.payments.slice(0, 4).map((payment) => (
+              <div key={payment.id} className="flex items-start justify-between gap-2 text-[10px] text-slate-500">
+                <span className="min-w-0">
+                  <span className="font-medium text-slate-700">{payment.payment_type}</span>
+                  <span className="block truncate">{formatYangonDateTime(payment.recorded_at)}</span>
+                  {payment.note ? <span className="block truncate text-slate-400">{payment.note}</span> : null}
+                </span>
+                <span className="whitespace-nowrap font-semibold text-slate-700">{formatMMK(payment.amount)}</span>
+              </div>
+            ))}
+          </div>
+        </details>
+      ) : null}
       {order.balanceDue > 0 ? (
         <div className="mt-2 flex items-center justify-between gap-2">
           <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
@@ -852,13 +997,17 @@ function OrderCard({
           </span>
           <button
             type="button"
-            onClick={() => void onCollectBalance(order.id, order.balanceDue)}
+            onClick={() => onCollectBalance(order.id)}
             className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
           >
-            Collect Balance
+            Record Payment
           </button>
         </div>
-      ) : null}
+      ) : (
+        <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+          Fully paid
+        </p>
+      )}
       {order.actualCost > 0 ? (
         <div className="mt-2 space-y-1 text-xs">
           <p className="flex justify-between gap-2 text-slate-500">
@@ -870,6 +1019,32 @@ function OrderCard({
             <span>{formatMMK(order.netProfit)}</span>
           </p>
         </div>
+      ) : null}
+      {order.documentType === "quotation" ? (
+        <label className="mt-3 block text-[11px] font-semibold text-slate-700">
+          Quotation status
+          <select
+            value={order.quotationStatus ?? "quoted"}
+            onChange={(event) => void onSetQuotationStatus(order.id, event.target.value as QuotationStatus)}
+            className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700"
+          >
+            <option value="draft">Draft</option>
+            <option value="quoted">Quoted</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="converted">Converted</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="expired">Expired</option>
+          </select>
+        </label>
+      ) : null}
+      {order.documentType === "quotation" ? (
+        <button
+          type="button"
+          onClick={() => onArchive(order.id)}
+          className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+        >
+          Archive / Remove
+        </button>
       ) : null}
       <div className="mt-3 flex gap-2">
         <button
@@ -887,61 +1062,65 @@ function OrderCard({
           <Trash2 size={12} /> Delete
         </button>
       </div>
-      {order.status !== "Completed" ? (
-        <button
-          type="button"
-          onClick={() => void onAdvanceStatus(order.id)}
-          className="mt-3 w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-700"
-        >
-          {order.status === "Queued" ? "Start Printing" : "Mark Completed"}
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => onArchive(order.id)}
-          className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-        >
-          Archive / Remove
-        </button>
-      )}
-      <div className="mt-2 flex min-w-0 gap-2">
-        <select
-          aria-label={`Set status for ${order.orderCode}`}
-          value={draftStatus}
-          onChange={(event) => setStatusDraft({
-            orderId: order.id,
-            baseStatus: order.status,
-            status: event.target.value as OrderStatus,
-          })}
-          className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700"
-        >
-          <option value="Queued">Queued</option>
-          <option value="Printing">Printing</option>
-          <option value="Completed">Completed</option>
-        </select>
-        <button
-          type="button"
-          disabled={savingStatus || draftStatus === order.status}
-          onClick={async () => {
-            setSavingStatus(true);
-            try {
-              const saved = await onSaveStatus(order.id, draftStatus);
-              if (saved) {
-                setStatusDraft({
-                  orderId: order.id,
-                  baseStatus: draftStatus,
-                  status: draftStatus,
-                });
-              }
-            } finally {
-              setSavingStatus(false);
-            }
-          }}
-          className="min-w-16 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {savingStatus ? "Saving..." : "Save"}
-        </button>
-      </div>
+      {order.documentType !== "quotation" ? (
+        <>
+          {order.status !== "Completed" ? (
+            <button
+              type="button"
+              onClick={() => void onAdvanceStatus(order.id)}
+              className="mt-3 w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-700"
+            >
+              {order.status === "Queued" ? "Start Printing" : "Mark Completed"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onArchive(order.id)}
+              className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Archive / Remove
+            </button>
+          )}
+          <div className="mt-2 flex min-w-0 gap-2">
+            <select
+              aria-label={`Set status for ${order.orderCode}`}
+              value={draftStatus}
+              onChange={(event) => setStatusDraft({
+                orderId: order.id,
+                baseStatus: order.status,
+                status: event.target.value as OrderStatus,
+              })}
+              className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700"
+            >
+              <option value="Queued">Queued</option>
+              <option value="Printing">Printing</option>
+              <option value="Completed">Completed</option>
+            </select>
+            <button
+              type="button"
+              disabled={savingStatus || draftStatus === order.status}
+              onClick={async () => {
+                setSavingStatus(true);
+                try {
+                  const saved = await onSaveStatus(order.id, draftStatus);
+                  if (saved) {
+                    setStatusDraft({
+                      orderId: order.id,
+                      baseStatus: draftStatus,
+                      status: draftStatus,
+                    });
+                  }
+                } finally {
+                  setSavingStatus(false);
+                }
+              }}
+              className="min-w-16 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {savingStatus ? "Saving..." : "Save"}
+            </button>
+          </div>
+        </>
+      ) : null}
     </article>
   );
 }
@@ -952,6 +1131,7 @@ function OrderBoard({
   onSaveStatus,
   onArchive,
   onCollectBalance,
+  onSetQuotationStatus,
   onEdit,
   onDelete,
   loading,
@@ -960,7 +1140,8 @@ function OrderBoard({
   onAdvanceStatus: (orderId: string) => Promise<void>;
   onSaveStatus: (orderId: string, status: OrderStatus) => Promise<boolean>;
   onArchive: (orderId: string) => void;
-  onCollectBalance: (orderId: string, balanceDue: number) => Promise<void>;
+  onCollectBalance: (orderId: string) => void;
+  onSetQuotationStatus: (orderId: string, status: QuotationStatus) => Promise<void>;
   onEdit: (order: Order) => void;
   onDelete: (order: Order) => Promise<void>;
   loading: boolean;
@@ -1022,6 +1203,7 @@ function OrderBoard({
                       onSaveStatus={onSaveStatus}
                       onArchive={onArchive}
                       onCollectBalance={onCollectBalance}
+                      onSetQuotationStatus={onSetQuotationStatus}
                       onEdit={onEdit}
                       onDelete={onDelete}
                     />
@@ -1108,6 +1290,7 @@ export function POSWorkspace() {
   const [paymentMode, setPaymentMode] = useState<"full" | "deposit" | "custom">("full");
   const [customPaidAmount, setCustomPaidAmount] = useState("");
   const [documentType, setDocumentType] = useState<"QUOTATION" | "RECEIPT">("RECEIPT");
+  const [quotationStatusInput, setQuotationStatusInput] = useState<QuotationStatus>("quoted");
   const [orderError, setOrderError] = useState("");
   const [orderComplete, setOrderComplete] = useState(false);
   const [orderBusy, setOrderBusy] = useState(false);
@@ -1164,8 +1347,19 @@ export function POSWorkspace() {
     orderSource: "walk_in" as OrderSource,
     discount: "0",
     paidAmount: "0",
+    actualCost: "0",
   });
   const [orderEditBusy, setOrderEditBusy] = useState(false);
+  const [paymentDraft, setPaymentDraft] = useState<{
+    orderId: string;
+    orderCode: string;
+    remaining: number;
+    amount: string;
+    note: string;
+    recordedAt: string;
+  } | null>(null);
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
   const noticeTimeout = useRef<number | null>(null);
 
   const updateOnlineOrderCount = useCallback((count: number) => {
@@ -1231,7 +1425,7 @@ export function POSWorkspace() {
           .order("created_at", { ascending: false }),
         supabase
           .from("sync_health")
-          .select("last_synced_at, printer_online")
+          .select("last_synced_at, printer_online, last_archive_time")
           .eq("source", "bambuddy")
           .maybeSingle(),
       ]);
@@ -1724,11 +1918,11 @@ export function POSWorkspace() {
       return;
     }
 
-    if (documentType === "QUOTATION") {
-      setOrderError("");
-      setReceiptDate(new Date().toISOString());
-      setOrderComplete(true);
-      window.requestAnimationFrame(() => window.print());
+    if (
+      paymentMode === "deposit" &&
+      (!Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > netTotal)
+    ) {
+      setOrderError("Deposit amount is invalid. Please recheck the order total.");
       return;
     }
 
@@ -1739,27 +1933,57 @@ export function POSWorkspace() {
     setOrderBusy(true);
     setOrderError("");
     try {
-      const { data, error } = await supabase.rpc("create_pos_order", {
+      const productionCost = cart.some((item) => item.kind === "custom")
+        ? (materialCost + timeCost + SETUP_FEE) * FAIL_RATE
+        : 0;
+      const extraCostTotal = cart.reduce(
+        (total, item) => total + ((item.extraCost ?? 0) * item.quantity),
+        0,
+      );
+      const itemsPayload = cart.map((item) => ({
+        product_id: item.productId ?? null,
+        name: item.name,
+        quantity: item.quantity,
+        unit_price: item.price,
+        needs_3d_printing: item.needs3DPrinting === true,
+      }));
+      const baseOrderPayload = {
         p_customer_name: customerName.trim(),
         p_customer_phone: customerPhone.trim() || null,
         p_subtotal: cartTotal,
         p_discount: appliedDiscount,
         p_paid_amount: paidAmount,
-        p_extra_cost: cart.reduce(
-          (total, item) => total + (item.extraCost ?? 0) * item.quantity,
-          0,
-        ),
+        p_extra_cost: extraCostTotal,
+        p_production_cost: productionCost,
         p_order_source: orderSource,
         p_customer_address: customerAddress.trim() || null,
         p_customer_handle: customerHandle.trim() || null,
-        p_items: cart.map((item) => ({
-          product_id: item.productId ?? null,
-          name: item.name,
-          quantity: item.quantity,
-          unit_price: item.price,
-          needs_3d_printing: item.needs3DPrinting === true,
-        })),
+        p_document_type: documentType === "QUOTATION" ? "quotation" : "receipt",
+        p_items: itemsPayload,
+      };
+      const isMissingOrderRpc = (error: { message?: string } | null) =>
+        Boolean(error && /could not find the function|schema cache|does not exist/i.test(error.message ?? ""));
+      let { data, error } = await supabase.rpc("create_pos_order", {
+        ...baseOrderPayload,
+        p_quotation_status: documentType === "QUOTATION" ? quotationStatusInput : null,
       });
+      // Fallback for environments where the quotation-lifecycle migration is not applied yet.
+      // Receipts (and plain sales) only need the older signature, but quotations must not
+      // fall back: the old function would store the requested deposit as money received.
+      if (isMissingOrderRpc(error)) {
+        if (documentType === "QUOTATION") {
+          throw new Error(
+            "Quotations need the latest database update (supabase/migrations/20261213011500_quotation_lifecycle_and_payment_backdate.sql). Apply it in the Supabase SQL Editor, then save this quotation again.",
+          );
+        }
+        ({ data, error } = await supabase.rpc("create_pos_order", baseOrderPayload));
+      }
+      // Fallback for environments without the production-cost argument either.
+      if (isMissingOrderRpc(error)) {
+        const legacyPayload: Partial<typeof baseOrderPayload> = { ...baseOrderPayload };
+        delete legacyPayload.p_production_cost;
+        ({ data, error } = await supabase.rpc("create_pos_order", legacyPayload));
+      }
       if (error) throw error;
       if (
         typeof data !== "object" ||
@@ -1774,17 +1998,24 @@ export function POSWorkspace() {
         throw new Error("The order was saved but Supabase returned an invalid order record.");
       }
 
-      const readyMadeItems = cart
-        .filter((item): item is CartLine & { productId: string } => Boolean(item.productId))
-        .map((item) => ({ id: item.productId, quantity: item.quantity }));
-      setProducts((current) =>
-        current.map((product) => {
-          const purchased = readyMadeItems
-            .filter((item) => item.id === product.id)
-            .reduce((total, item) => total + item.quantity, 0);
-          return purchased ? { ...product, stock: product.stock - purchased } : product;
-        }),
-      );
+      // Quotations reserve no inventory: the quotation-lifecycle RPC puts any
+      // stock deducted by the legacy checkout path back, so only mirror a
+      // deduction locally for real sales or when the newer RPC is not present.
+      const quotationRestoresStock =
+        documentType === "QUOTATION" && typeof data === "object" && data !== null && "quotation_deposit" in data;
+      if (!quotationRestoresStock) {
+        const readyMadeItems = cart
+          .filter((item): item is CartLine & { productId: string } => Boolean(item.productId))
+          .map((item) => ({ id: item.productId, quantity: item.quantity }));
+        setProducts((current) =>
+          current.map((product) => {
+            const purchased = readyMadeItems
+              .filter((item) => item.id === product.id)
+              .reduce((total, item) => total + item.quantity, 0);
+            return purchased ? { ...product, stock: product.stock - purchased } : product;
+          }),
+        );
+      }
       setReceiptDate(new Date().toISOString());
       setCreatedOrder({ id: data.id, code: data.order_code });
       setShareStatus("");
@@ -1808,6 +2039,8 @@ export function POSWorkspace() {
     setDiscountInput("0");
     setPaymentMode("full");
     setCustomPaidAmount("");
+    setDocumentType("RECEIPT");
+    setQuotationStatusInput("quoted");
     setOrderError("");
     setOrderComplete(false);
     setReceiptDate("");
@@ -1879,16 +2112,28 @@ export function POSWorkspace() {
     }
   }
 
-  async function collectOrderBalance(orderId: string, amount: number) {
+
+  async function setQuotationStatus(orderId: string, status: QuotationStatus) {
     if (!supabase) {
-      setOrdersError("Supabase is not configured. Payment could not be recorded.");
+      setOrdersError("Supabase is not configured. Quotation status could not be updated.");
       return;
     }
     try {
-      const { error } = await supabase.rpc("record_order_payment", {
+      let { error } = await supabase.rpc("set_pos_order_quotation_status", {
         p_order_id: orderId,
-        p_additional_payment: amount,
+        p_quotation_status: status,
       });
+      // Backward-compatible fallback if migration not applied yet: update local fields directly.
+      if (error && /set_pos_order_quotation_status|schema cache|could not find|function/i.test(error.message)) {
+        const fallback = await supabase
+          .from("orders")
+          .update({
+            document_type: "quotation",
+            quotation_status: status,
+          })
+          .eq("id", orderId);
+        error = fallback.error;
+      }
       if (error) {
         setOrdersError(error.message);
         return;
@@ -1896,7 +2141,69 @@ export function POSWorkspace() {
       notifyGoogleSheetsSync();
       await refreshOrderBoard();
     } catch (error) {
-      setOrdersError(error instanceof Error ? error.message : "Unable to record the payment.");
+      setOrdersError(error instanceof Error ? error.message : "Unable to update quotation status.");
+    }
+  }
+  function collectOrderBalance(orderId: string) {
+    const order = orders.find((entry) => entry.id === orderId);
+    if (!order) {
+      setOrdersError("Order not found. Refresh the order list and retry.");
+      return;
+    }
+    setPaymentError("");
+    const suggestedAmount =
+      order.documentType === "quotation" && order.paidAmount === 0 && order.quotationDeposit > 0
+        ? Math.min(order.quotationDeposit, order.balanceDue)
+        : order.balanceDue;
+    setPaymentDraft({
+      orderId,
+      orderCode: order.orderCode,
+      remaining: order.balanceDue,
+      amount: String(suggestedAmount),
+      note: order.documentType === "quotation" && order.paidAmount === 0 && order.quotationDeposit > 0
+        ? "Deposit received"
+        : "",
+      recordedAt: toDateTimeLocalValue(new Date()),
+    });
+  }
+
+  async function submitOrderPayment() {
+    if (!paymentDraft || !supabase) return;
+    const amount = Number(paymentDraft.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > paymentDraft.remaining) {
+      setPaymentError(`Enter an amount between 1 and ${formatMMK(paymentDraft.remaining)}.`);
+      return;
+    }
+    const recordedAt = paymentDraft.recordedAt ? new Date(paymentDraft.recordedAt) : null;
+    if (recordedAt && Number.isNaN(recordedAt.getTime())) {
+      setPaymentError("Enter a valid payment time.");
+      return;
+    }
+    setPaymentBusy(true);
+    setPaymentError("");
+    try {
+      let { error } = await supabase.rpc("record_order_payment", {
+        p_order_id: paymentDraft.orderId,
+        p_additional_payment: amount,
+        p_note: paymentDraft.note.trim() || null,
+        ...(recordedAt ? { p_recorded_at: recordedAt.toISOString() } : {}),
+      });
+      // Backward-compatible fallback if migration 20261213010000_record_order_payment_details.sql is not applied yet.
+      if (error && /record_order_payment|schema cache|could not find|function/i.test(error.message)) {
+        const fallback = await supabase.rpc("record_order_payment", {
+          p_order_id: paymentDraft.orderId,
+          p_additional_payment: amount,
+        });
+        error = fallback.error;
+      }
+      if (error) throw error;
+      notifyGoogleSheetsSync();
+      setPaymentDraft(null);
+      await refreshOrderBoard();
+    } catch (error) {
+      setPaymentError(error instanceof Error ? error.message : "Unable to record the payment.");
+    } finally {
+      setPaymentBusy(false);
     }
   }
 
@@ -1910,6 +2217,7 @@ export function POSWorkspace() {
       orderSource: order.source,
       discount: String(order.discountAmount),
       paidAmount: String(order.paidAmount),
+      actualCost: String(order.actualCost),
     });
   }
 
@@ -1917,23 +2225,28 @@ export function POSWorkspace() {
     if (!editingOrder || !supabase) return;
     const discount = Number(orderEditForm.discount);
     const paidAmount = Number(orderEditForm.paidAmount);
+    const actualCost = Number(orderEditForm.actualCost);
     const newTotal = editingOrder.subtotal - (Number.isFinite(discount) ? discount : -1);
-    if (
-      !orderEditForm.customerName.trim() ||
-      !Number.isFinite(discount) ||
-      discount < 0 ||
-      discount > editingOrder.subtotal ||
-      !Number.isFinite(paidAmount) ||
-      paidAmount < 0 ||
-      paidAmount > newTotal
-    ) {
-      setOrdersError("Check the customer name, discount, and paid amount.");
+    if (!orderEditForm.customerName.trim()) {
+      setOrdersError("Customer name is required.");
+      return;
+    }
+    if (!Number.isFinite(discount) || discount < 0 || discount > editingOrder.subtotal) {
+      setOrdersError(`Discount must be between 0 and ${formatMMK(editingOrder.subtotal)}.`);
+      return;
+    }
+    if (!Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > newTotal) {
+      setOrdersError(`Paid amount must be between 0 and ${formatMMK(Math.max(0, newTotal))}.`);
+      return;
+    }
+    if (!Number.isFinite(actualCost) || actualCost < 0) {
+      setOrdersError("Actual cost must be 0 or more.");
       return;
     }
     setOrderEditBusy(true);
     setOrdersError("");
     try {
-      const { error } = await supabase.rpc("update_pos_order_details", {
+      const editPayload = {
         p_order_id: editingOrder.id,
         p_customer_name: orderEditForm.customerName.trim(),
         p_customer_phone: orderEditForm.customerPhone.trim() || null,
@@ -1942,7 +2255,15 @@ export function POSWorkspace() {
         p_order_source: orderEditForm.orderSource,
         p_discount: discount,
         p_paid_amount: paidAmount,
+      };
+      let { error } = await supabase.rpc("update_pos_order_details", {
+        ...editPayload,
+        p_actual_cost: actualCost,
       });
+      // Fallback when the actual-cost migration is not applied yet.
+      if (error && /could not find the function|schema cache|does not exist/i.test(error.message)) {
+        ({ error } = await supabase.rpc("update_pos_order_details", editPayload));
+      }
       if (error) throw error;
       notifyGoogleSheetsSync();
       setEditingOrder(null);
@@ -2194,13 +2515,24 @@ export function POSWorkspace() {
               <div className="flex shrink-0 items-center gap-2">
                 {(() => {
                   const ageMs = syncHealth ? nowOrDate(syncNow) - new Date(syncHealth.last_synced_at).getTime() : null;
-                  const isStale = ageMs === null ? true : ageMs > 20 * 60 * 1000;
+                  const isStale = ageMs === null ? true : ageMs > SYNC_STALE_MS;
                   const online = Boolean(syncHealth?.printer_online) && !isStale;
                   const label = !syncHealth ? "No sync data" : isStale ? "Sync stale" : syncHealth.printer_online ? "Printer online" : "Printer offline";
                   const tone = online ? "border-emerald-200 bg-emerald-50" : isStale ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50";
                   const dot = online ? "bg-emerald-500" : isStale ? "bg-amber-500" : "bg-slate-400";
+                  const title = !syncHealth
+                    ? "No Bambuddy sync record yet. Start the Studio Sync sidecar."
+                    : [
+                        `Last sync: ${new Date(syncHealth.last_synced_at).toLocaleString()}`,
+                        isStale
+                          ? "Sync is stale (older than 20 minutes). New print runs may be missing."
+                          : "Sync is current.",
+                        ...(syncHealth.last_archive_time
+                          ? [`Newest synced archive: ${new Date(syncHealth.last_archive_time).toLocaleString()}`]
+                          : []),
+                      ].join("\n");
                   return (
-                    <div className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-sm ${tone}`} title={syncHealth ? `Last sync: ${new Date(syncHealth.last_synced_at).toLocaleString()}` : "No Bambuddy sync record yet"}>
+                    <div className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-sm ${tone}`} title={title}>
                       <span className={`size-2 rounded-full ${dot}`} />
                       <span className="text-[10px] font-semibold text-slate-700 sm:text-xs">
                         <span className="hidden sm:inline">Studio Sync: </span>
@@ -2549,6 +2881,16 @@ export function POSWorkspace() {
                       <option value="RECEIPT">Receipt</option>
                     </select>
                   </label>
+                  {documentType === "QUOTATION" ? (
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Quotation Status
+                      <select value={quotationStatusInput} disabled={orderComplete} onChange={(event) => setQuotationStatusInput(event.target.value as QuotationStatus)} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                        <option value="draft">Draft</option>
+                        <option value="quoted">Quoted</option>
+                        <option value="confirmed">Confirmed</option>
+                      </select>
+                    </label>
+                  ) : null}
                   <label className="block text-xs font-semibold text-slate-700">
                     Discount (MMK)
                     <input
@@ -2566,7 +2908,9 @@ export function POSWorkspace() {
                 </div>
 
                 <fieldset className="mt-3">
-                  <legend className="text-xs font-semibold text-slate-700">Payment Mode</legend>
+                  <legend className="text-xs font-semibold text-slate-700">
+                    {documentType === "QUOTATION" ? "Payment Request (Quotation)" : "Payment Mode"}
+                  </legend>
                   <div className="mt-1.5 flex flex-wrap gap-2">
                     {([
                       { value: "full", label: "Full" },
@@ -2589,6 +2933,11 @@ export function POSWorkspace() {
                       </button>
                     ))}
                   </div>
+                  {documentType === "QUOTATION" ? (
+                    <p className="mt-1.5 text-[11px] leading-4 text-slate-500">
+                      This is the amount requested on the quotation. Money actually received is added later with Record Payment.
+                    </p>
+                  ) : null}
                 </fieldset>
                 {paymentMode === "custom" ? (
                   <label className="mt-2 block text-xs font-semibold text-slate-700">
@@ -2634,13 +2983,17 @@ export function POSWorkspace() {
                   <section className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4" aria-live="polite">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <p className="text-sm font-bold text-emerald-900">Order saved successfully</p>
+                        <p className="text-sm font-bold text-emerald-900">{documentType === "QUOTATION" ? "Quotation saved successfully" : "Order saved successfully"}</p>
                         <p className="mt-1 text-xs text-emerald-800">
-                          {createdOrder.code} ? {getOrderSourceLabel(orderSource)} ? Total {formatMMK(netTotal)}
+                          {createdOrder.code} - {getOrderSourceLabel(orderSource)} - Total {formatMMK(netTotal)}
                         </p>
                       </div>
                       <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
-                        Paid {formatMMK(paidAmount)} ? Due {formatMMK(balanceDue)}
+                        {documentType === "QUOTATION"
+                          ? (balanceDue > 0 && paidAmount > 0
+                            ? `Deposit ${formatMMK(paidAmount)} - Balance ${formatMMK(balanceDue)}`
+                            : `Amount due ${formatMMK(netTotal)}`)
+                          : `Paid ${formatMMK(paidAmount)} - Due ${formatMMK(balanceDue)}`}
                       </span>
                     </div>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -2699,6 +3052,7 @@ export function POSWorkspace() {
               onSaveStatus={setOrderStatus}
               onArchive={archiveOrder}
               onCollectBalance={collectOrderBalance}
+              onSetQuotationStatus={setQuotationStatus}
               onEdit={openOrderEdit}
               onDelete={deleteOrder}
               loading={ordersLoading}
@@ -3216,11 +3570,81 @@ export function POSWorkspace() {
                   Paid Amount (MMK)
                   <input type="number" min="0" step="1" value={orderEditForm.paidAmount} onChange={(event) => setOrderEditForm((form) => ({ ...form, paidAmount: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
                 </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Actual Cost (MMK)
+                  <input type="number" min="0" step="1" value={orderEditForm.actualCost} onChange={(event) => setOrderEditForm((form) => ({ ...form, actualCost: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+                </label>
+                <p className="sm:col-span-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+                  Payment status auto-updates: 0 = Not paid yet, partial = Half paid / deposit, full = Paid in full. If the customer pays later, enter the new total paid amount here and save. Actual cost is used by P&L/net profit.
+                </p>
               </div>
               <div className="mt-5 flex justify-end gap-2">
                 <button type="button" onClick={() => setEditingOrder(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
                 <button type="button" disabled={orderEditBusy} onClick={() => void saveOrderEdit()} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
                   {orderEditBusy ? "Saving..." : "Save changes"}
+                </button>
+              </div>
+            </section>
+          </div>
+        ) : null}
+
+        {paymentDraft ? (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Record payment for ${paymentDraft.orderCode}`}>
+            <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-600">Record Payment</p>
+                  <h2 className="mt-1 font-mono text-lg font-bold text-slate-950">{paymentDraft.orderCode}</h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Remaining balance: <span className="font-semibold text-slate-700">{formatMMK(paymentDraft.remaining)}</span>
+                  </p>
+                </div>
+                <button type="button" onClick={() => setPaymentDraft(null)} disabled={paymentBusy} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-50">Close</button>
+              </div>
+              <div className="mt-5 grid gap-3">
+                <label className="text-xs font-semibold text-slate-700">
+                  Amount received (MMK)
+                  <input
+                    type="number"
+                    min="1"
+                    max={paymentDraft.remaining}
+                    step="1"
+                    value={paymentDraft.amount}
+                    disabled={paymentBusy}
+                    onChange={(event) => setPaymentDraft((draft) => draft ? { ...draft, amount: event.target.value } : draft)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Paid at (local time)
+                  <input
+                    type="datetime-local"
+                    value={paymentDraft.recordedAt}
+                    disabled={paymentBusy}
+                    onChange={(event) => setPaymentDraft((draft) => draft ? { ...draft, recordedAt: event.target.value } : draft)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Note / method
+                  <input
+                    value={paymentDraft.note}
+                    maxLength={200}
+                    disabled={paymentBusy}
+                    placeholder="KBZ transfer / cash / Wave Money..."
+                    onChange={(event) => setPaymentDraft((draft) => draft ? { ...draft, note: event.target.value } : draft)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm"
+                  />
+                </label>
+                <p className="rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-4 text-slate-600">
+                  Backdate the time if the customer paid earlier. The record keeps the exact time and note you enter here.
+                </p>
+              </div>
+              {paymentError ? <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{paymentError}</p> : null}
+              <div className="mt-5 flex justify-end gap-2">
+                <button type="button" onClick={() => setPaymentDraft(null)} disabled={paymentBusy} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 disabled:opacity-50">Cancel</button>
+                <button type="button" disabled={paymentBusy} onClick={() => void submitOrderPayment()} className="h-10 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white disabled:opacity-50">
+                  {paymentBusy ? "Saving..." : "Save payment"}
                 </button>
               </div>
             </section>
@@ -3280,8 +3704,9 @@ export function POSWorkspace() {
               subtotal={cartTotal}
               discount={appliedDiscount}
               total={netTotal}
-              paidAmount={paidAmount}
-              balanceDue={balanceDue}
+              paidAmount={documentType === "QUOTATION" ? 0 : paidAmount}
+              balanceDue={documentType === "QUOTATION" ? netTotal : balanceDue}
+              quotationDeposit={documentType === "QUOTATION" ? paidAmount : 0}
               paymentStatus={voucherPaymentStatus}
             />
           ) : null}
@@ -3290,5 +3715,3 @@ export function POSWorkspace() {
     </main>
   );
 }
-
-

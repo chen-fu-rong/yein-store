@@ -60,7 +60,9 @@ export async function POST(request: Request) {
       {
         source: "bambuddy",
         last_synced_at: new Date().toISOString(),
-        last_archive_time: payload.last_archive_time ?? null,
+        // A poll with no new archives reports null; keep the newest archive time
+        // already on record instead of erasing it.
+        ...(payload.last_archive_time ? { last_archive_time: payload.last_archive_time } : {}),
         printer_online: payload.printer_online,
         details: { runs: runRows.length, spools: spoolRows.length },
       },

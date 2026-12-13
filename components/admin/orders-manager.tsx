@@ -22,6 +22,7 @@ type Order = {
   subtotal: number;
   discount_amount: number;
   paid_amount: number;
+  actual_cost?: number | null;
   customer_handle: string | null;
   order_source: string;
   payment_slip_url: string | null;
@@ -256,6 +257,7 @@ export function OrdersManager({
         p_order_source: editingOrder.order_source,
         p_discount: discount,
         p_paid_amount: paidAmount,
+        p_actual_cost: editingOrder.actual_cost ?? null,
       });
       if (updateError) throw updateError;
       setEditingOrder(null);

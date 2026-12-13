@@ -265,6 +265,7 @@ export function PnlDashboard() {
     orderSource: "walk_in",
     discount: "0",
     paidAmount: "0",
+    actualCost: "0",
   });
   const [orderEditBusy, setOrderEditBusy] = useState(false);
   const [sheetsBusy, setSheetsBusy] = useState(false);
@@ -315,6 +316,7 @@ export function PnlDashboard() {
       orderSource: order.order_source,
       discount: String(order.discount_amount),
       paidAmount: String(order.paid_amount),
+      actualCost: String(order.actual_cost ?? 0),
     });
   }
 
@@ -322,6 +324,7 @@ export function PnlDashboard() {
     if (!editingOrder || !supabase) return;
     const discount = Number(orderEditForm.discount);
     const paidAmount = Number(orderEditForm.paidAmount);
+    const actualCost = Number(orderEditForm.actualCost);
     const newTotal = editingOrder.subtotal - discount;
     if (
       !orderEditForm.customerName.trim() ||
@@ -333,6 +336,10 @@ export function PnlDashboard() {
       paidAmount > newTotal
     ) {
       setError("Check the customer name, discount, and paid amount.");
+      return;
+    }
+    if (!Number.isFinite(actualCost) || actualCost < 0) {
+      setError("Actual cost must be 0 or more.");
       return;
     }
     setOrderEditBusy(true);
@@ -347,6 +354,7 @@ export function PnlDashboard() {
         p_order_source: orderEditForm.orderSource,
         p_discount: discount,
         p_paid_amount: paidAmount,
+        p_actual_cost: actualCost,
       });
       if (rpcError) throw new Error(rpcError.message);
       notifyGoogleSheetsSync();
@@ -667,6 +675,10 @@ export function PnlDashboard() {
               <label className="text-xs font-semibold text-slate-700">
                 Paid Amount (MMK)
                 <input type="number" min="0" step="1" value={orderEditForm.paidAmount} onChange={(event) => setOrderEditForm((form) => ({ ...form, paidAmount: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Actual Cost (MMK)
+                <input type="number" min="0" step="1" value={orderEditForm.actualCost} onChange={(event) => setOrderEditForm((form) => ({ ...form, actualCost: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
               </label>
             </div>
             <div className="mt-5 flex justify-end gap-2">

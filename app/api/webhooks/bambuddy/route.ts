@@ -31,10 +31,21 @@ function webhookStatus(value: unknown) {
   if (value === "printing" || value === "completed" || value === "failed" || value === "cancelled") {
     return value;
   }
-  if (value === "print_started") return "printing";
-  if (value === "print_complete" || value === "print_completed") return "completed";
-  if (value === "print_failed") return "failed";
-  if (value === "print_cancelled") return "cancelled";
+  if (value === "print_started" || value === "running" || value === "started") return "printing";
+  if (
+    value === "print_complete" ||
+    value === "print_completed" ||
+    value === "finished" ||
+    value === "success" ||
+    value === "succeeded"
+  ) {
+    return "completed";
+  }
+  if (value === "print_failed" || value === "error") return "failed";
+  // Bambuddy labels user-cancelled prints "aborted".
+  if (value === "print_cancelled" || value === "canceled" || value === "aborted") {
+    return "cancelled";
+  }
   return null;
 }
 
@@ -59,12 +70,12 @@ export async function POST(request: Request) {
   const normalized = parseStudioPrintRun({
     bambuddy_archive_id: run.bambuddy_archive_id ?? run.archive_id ?? run.archiveId ?? run.id,
     bambuddy_run_id: run.bambuddy_run_id ?? run.run_id ?? run.runId ?? 0,
-    filename: stringValue(run.filename, run.file_name, run.gcode_file),
+    filename: stringValue(run.filename, run.file_name, run.gcode_file, run.print_name),
     status,
     spoolman_id: run.spoolman_id ?? run.spool_id ?? null,
     actual_grams: numberValue(run.actual_grams, run.used_filament_grams, run.filament_used_grams) ?? 0,
-    filament_cost: numberValue(run.filament_cost) ?? 0,
-    duration_sec: numberValue(run.duration_sec, run.print_duration) ?? 0,
+    filament_cost: numberValue(run.filament_cost, run.cost) ?? 0,
+    duration_sec: numberValue(run.duration_sec, run.print_duration, run.duration_seconds) ?? 0,
     started_at: run.started_at ?? run.start_time ?? null,
     completed_at: run.completed_at ?? run.end_time ?? null,
   });
@@ -76,6 +87,20 @@ export async function POST(request: Request) {
   try {
     const result = await upsertStudioPrintRun(normalized, "webhook");
     const serviceClient = getServiceRoleClient();
+    const healthPayload: Record<string, unknown> = {
+      source: "bambuddy",
+      last_synced_at: new Date().toISOString(),
+      last_archive_time: normalized.completed_at ?? normalized.started_at ?? null,
+      details: { source: "webhook", event: event ?? null, status: normalized.status },
+    };
+    if (normalized.status === "printing") healthPayload.printer_online = true;
+    const { error: healthError } = await serviceClient.from("sync_health").upsert(
+      healthPayload,
+      { onConflict: "source" },
+    );
+    if (healthError) {
+      console.warn("Unable to update sync health after Bambuddy webhook:", healthError.message);
+    }
     void syncToGoogleSheets(serviceClient, { period: "all" }).catch((syncError: unknown) => {
       console.warn("Google Sheets sync after Bambuddy webhook failed:", syncError);
     });

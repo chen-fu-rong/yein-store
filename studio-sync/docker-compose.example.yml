@@ -31,6 +31,7 @@ services:
     environment:
       BAMBUDDY_URL: http://bambuddy:8000
       SPOOLMAN_URL: http://spoolman:7912
+      STATE_PATH: /state/state.json
     depends_on:
       - bambuddy
       - spoolman

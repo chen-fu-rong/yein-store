@@ -1,4 +1,4 @@
-﻿alter table public.print_runs
+alter table public.print_runs
   add column if not exists exclude_from_pnl boolean not null default false;
 
 create index if not exists print_runs_exclude_from_pnl_idx on public.print_runs(exclude_from_pnl);

@@ -1,10 +1,13 @@
 # Yein Studio Sync Sidecar
 
-The sidecar polls Bambuddy and Spoolman from the same Docker network and sends
+The sidecar polls Bambuddy and Spoolman from the studio machine and sends
 idempotent batches to `POST /api/sync/reconcile`. It stores its cursor in
 `state/state.json` and only moves that cursor after Yein returns HTTP 200.
 Transient network failures are retried with exponential backoff; a failed batch
 keeps its previous cursor for the next polling cycle.
+
+Spoolman being offline no longer blocks print-run syncing: the batch is sent with
+an empty spool list and the existing filament cache is left untouched.
 
 ## Setup
 
@@ -25,22 +28,38 @@ LAN access. Do not expose either service directly to the public internet. The
 sidecar reaches them by their Compose service names and uses the public Yein
 sync endpoint over HTTPS.
 
+### Running without Docker (Windows/macOS)
+
+```sh
+cd studio-sync
+python sync_sidecar.py            # keep running
+python sync_sidecar.py --once     # one cycle, for testing or a scheduled task
+```
+
+`STATE_PATH` is resolved relative to the `studio-sync` folder when it is not an
+absolute path, so `state/state.json` works no matter which directory you launch
+the script from. A scheduled task should run `python sync_sidecar.py --once`
+every few minutes, or keep `python sync_sidecar.py` running with NSSM / Task
+Scheduler "At startup".
+
 ## Configuration
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `BAMBUDDY_URL` | Yes | `http://bambuddy:8000` | Bambuddy base URL reachable by the sidecar |
-| `BAMBUDDY_API_KEY` | Yes | — | Bambuddy API key, sent as `X-API-Key` |
+| `BAMBUDDY_API_KEY` | Yes | - | Bambuddy API key, sent as `X-API-Key` |
 | `SPOOLMAN_URL` | Yes | `http://spoolman:7912` | Spoolman base URL reachable by the sidecar |
-| `YEIN_SYNC_URL` | No | `https://yein.store/api/sync/reconcile` | Reconciliation endpoint |
-| `STUDIO_SYNC_SECRET` | Yes | — | Must match the Vercel `STUDIO_SYNC_SECRET` |
+| `YEIN_SYNC_URL` | No | `https://www.yein.store/api/sync/reconcile` | Reconciliation endpoint |
+| `STUDIO_SYNC_SECRET` | Yes | - | Must match the Vercel `STUDIO_SYNC_SECRET` |
 | `SYNC_INTERVAL_SECONDS` | No | `300` | Poll interval; minimum 10 seconds |
-| `STATE_PATH` | No | `state.json` | Local cursor file path; Compose uses `/state/state.json` |
+| `STATE_PATH` | No | `state.json` | Cursor file path; relative paths resolve next to the script |
 | `LOG_LEVEL` | No | `INFO` | Python logging level |
 
 The sidecar reads Bambuddy print archives using
 `GET /api/v1/archives/prints?date_from=...` and Spoolman spools from
-`GET /api/v1/spool`. If the selected Bambuddy build exposes a different printer
+`GET /api/v1/spool`. Bambuddy archive items are mapped from `print_name`,
+`filament_used_grams`, `duration_seconds`, `cost`, and the `aborted` status is
+treated as cancelled. If the selected Bambuddy build exposes a different printer
 status endpoint, the sync still proceeds and reports the printer as offline
 until that endpoint responds with an online/idle/printing/ready state.
 
@@ -48,11 +67,31 @@ until that endpoint responds with an online/idle/printing/ready state.
 
 Set these server-side environment variables in Vercel:
 
-- `SUPABASE_SERVICE_ROLE_KEY` — Supabase service-role key used only by server
+- `SUPABASE_SERVICE_ROLE_KEY` - Supabase service-role key used only by server
   sync endpoints. Never add it to a `NEXT_PUBLIC_*` variable.
-- `STUDIO_SYNC_SECRET` — shared bearer token used by this sidecar and the
-  Bambuddy webhook endpoint.
+- `STUDIO_SYNC_SECRET` - shared bearer token used by this sidecar and the
+  Bambuddy webhook endpoint. It must be exactly the same value on both sides.
 
 The local `.env` values for `BAMBUDDY_URL`, `BAMBUDDY_API_KEY`, `SPOOLMAN_URL`,
 `YEIN_SYNC_URL`, and `STUDIO_SYNC_SECRET` are read only by the sidecar. Protect
 the `.env` and `state/` directory and do not commit real credentials.
+
+## Troubleshooting
+
+Run one cycle and read the log:
+
+```sh
+python sync_sidecar.py --once
+```
+
+| Symptom | Likely cause |
+| --- | --- |
+| `HTTP 401` from Yein | `STUDIO_SYNC_SECRET` in `.env` does not match Vercel |
+| `Could not reach Spoolman` | Spoolman is not running; print runs still sync |
+| `URLError` on Bambuddy | Wrong `BAMBUDDY_URL` or Bambuddy is stopped |
+| POS still shows `Sync stale` | the sidecar is not running, or its last batch failed |
+
+`sync_health.last_synced_at` should update on every successful `--once` run. The
+POS indicator treats a last sync older than 20 minutes as stale.
+
+Do not duplicate keys in `.env`: with duplicate lines the last one silently wins.

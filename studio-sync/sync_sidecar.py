@@ -4,6 +4,7 @@
 import json
 import logging
 import os
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -38,6 +39,8 @@ load_env_file(Path(__file__).resolve().with_name(".env"))
 LOG = logging.getLogger("yein-studio-sync")
 SYNC_INTERVAL_SECONDS = max(10, int(os.environ.get("SYNC_INTERVAL_SECONDS", "300")))
 STATE_PATH = Path(os.environ.get("STATE_PATH", "state.json"))
+if not STATE_PATH.is_absolute():
+    STATE_PATH = Path(__file__).resolve().parent / STATE_PATH
 RETRY_ATTEMPTS = 5
 
 
@@ -194,7 +197,8 @@ def normalized_status(value):
         return "completed"
     if status in ("failed", "error"):
         return "failed"
-    if status in ("cancelled", "canceled"):
+    # Bambuddy labels user-cancelled prints "aborted".
+    if status in ("cancelled", "canceled", "aborted"):
         return "cancelled"
     return None
 
@@ -211,7 +215,12 @@ def normalize_runs(payload, spool_prices):
         except (TypeError, ValueError):
             continue
 
-        filename = raw.get("filename") or raw.get("file_name") or raw.get("gcode_file")
+        filename = (
+            raw.get("filename")
+            or raw.get("file_name")
+            or raw.get("gcode_file")
+            or raw.get("print_name")
+        )
         status = normalized_status(raw.get("status", raw.get("state")))
         if not filename or not status:
             continue
@@ -223,7 +232,13 @@ def normalize_runs(payload, spool_prices):
             )
             duration_sec = max(
                 0,
-                int(float(raw.get("duration_sec", raw.get("print_duration", 0)) or 0)),
+                int(float(
+                    raw.get(
+                        "duration_sec",
+                        raw.get("print_duration", raw.get("duration_seconds", 0)),
+                    )
+                    or 0
+                )),
             )
             spoolman_id = raw.get("spoolman_id", raw.get("spool_id"))
             spoolman_id = int(spoolman_id) if spoolman_id is not None else None
@@ -234,6 +249,9 @@ def normalize_runs(payload, spool_prices):
         if filament_cost is None and spoolman_id in spool_prices:
             price, initial_weight = spool_prices[spoolman_id]
             filament_cost = actual_grams * price / initial_weight if initial_weight > 0 else 0
+        if filament_cost is None:
+            # Bambuddy reports its own per-print cost when the spool price is known locally.
+            filament_cost = raw.get("cost")
         try:
             filament_cost = max(0.0, float(filament_cost or 0))
         except (TypeError, ValueError):
@@ -332,7 +350,12 @@ def synchronize_once(cursor):
         archives_url,
         headers={"X-API-Key": BAMBUDDY_API_KEY, "Accept": "application/json"},
     )
-    spools, spool_prices = fetch_spools()
+    try:
+        spools, spool_prices = fetch_spools()
+    except (HTTPError, URLError, TimeoutError, ValueError, OSError) as error:
+        # Do not block print-run syncing just because Spoolman is offline.
+        LOG.warning("Could not reach Spoolman (%s); syncing print runs without spool data.", error)
+        spools, spool_prices = [], {}
     runs, last_archive_time = normalize_runs(archive_payload, spool_prices)
     batch = {
         "runs": runs,
@@ -348,21 +371,41 @@ def synchronize_once(cursor):
 
 
 def main():
+    once = "--once" in sys.argv[1:] or os.environ.get("SYNC_ONCE") == "1"
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s %(levelname)s %(message)s",
     )
     cursor = read_cursor()
-    LOG.info("Starting studio sync with cursor %s", cursor)
+    LOG.info("Starting studio sync with cursor %s (interval=%ss)", cursor, SYNC_INTERVAL_SECONDS)
+    consecutive_failures = 0
     while True:
+        cycle_started = time.monotonic()
         try:
             runs_count, spools_count = synchronize_once(cursor)
             cursor = read_cursor()
+            consecutive_failures = 0
             LOG.info("Synchronized %s print runs and %s spools.", runs_count, spools_count)
+            if once:
+                return 0
         except Exception as error:  # Keep the sidecar alive; cursor advances only after HTTP 200.
-            LOG.exception("Studio sync failed; retaining cursor %s: %s", cursor, error)
-        time.sleep(SYNC_INTERVAL_SECONDS)
+            consecutive_failures += 1
+            backoff = min(300, SYNC_INTERVAL_SECONDS * (2 ** min(consecutive_failures - 1, 3)))
+            LOG.exception(
+                "Studio sync failed; retaining cursor %s (failure #%s, next retry in %ss): %s",
+                cursor,
+                consecutive_failures,
+                backoff,
+                error,
+            )
+            if once:
+                return 1
+            time.sleep(backoff)
+            continue
+
+        elapsed = time.monotonic() - cycle_started
+        time.sleep(max(0, SYNC_INTERVAL_SECONDS - elapsed))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -23,6 +23,7 @@ export type StudioVoucherProps = {
   total: number;
   paidAmount?: number;
   balanceDue?: number;
+  quotationDeposit?: number;
   paymentStatus?: string;
 };
 
@@ -52,14 +53,51 @@ export function StudioVoucher({
   total,
   paidAmount = 0,
   balanceDue = 0,
+  quotationDeposit = 0,
   paymentStatus,
 }: StudioVoucherProps) {
   const isQuotation = documentType === "QUOTATION";
+  const requestedDeposit = isQuotation ? Math.min(Math.max(0, quotationDeposit), total) : 0;
+  const isFullyPaid = total > 0 && paidAmount >= total;
+  const hasDepositRequest =
+    isQuotation && requestedDeposit > 0 && requestedDeposit < total && !isFullyPaid;
+  const depositPercent = total > 0 ? Math.min(100, Math.round((requestedDeposit / total) * 100)) : 0;
   const statusLabel = isQuotation
-    ? "VALID 7 DAYS"
+    ? isFullyPaid
+      ? "PAID IN FULL"
+      : paidAmount > 0
+        ? "DEPOSIT PAID"
+        : hasDepositRequest
+          ? "DEPOSIT REQUESTED"
+          : "QUOTATION"
     : getPaymentStatusLabel(paymentStatus, paidAmount, balanceDue);
+  const primaryLabel = isFullyPaid
+    ? "Paid"
+    : paidAmount > 0
+      ? "Received"
+      : hasDepositRequest
+        ? `Deposit requested (${depositPercent}%)`
+        : "Amount due now";
+  const primaryAmount = isFullyPaid
+    ? paidAmount
+    : paidAmount > 0
+      ? paidAmount
+      : hasDepositRequest
+        ? requestedDeposit
+        : total;
+  const balanceAfterRequest = isFullyPaid
+    ? 0
+    : paidAmount > 0
+      ? balanceDue
+      : hasDepositRequest
+        ? Math.max(total - requestedDeposit, 0)
+        : 0;
   const statusStyles = isQuotation
-    ? "bg-indigo-500/15 text-indigo-300 ring-indigo-500/25 print:bg-indigo-50 print:text-indigo-800 print:ring-indigo-200"
+    ? isFullyPaid
+      ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/25 print:bg-emerald-50 print:text-emerald-800 print:ring-emerald-200"
+      : paidAmount > 0 || hasDepositRequest
+        ? "bg-amber-500/15 text-amber-300 ring-amber-500/25 print:bg-amber-50 print:text-amber-800 print:ring-amber-200"
+        : "bg-indigo-500/15 text-indigo-300 ring-indigo-500/25 print:bg-indigo-50 print:text-indigo-800 print:ring-indigo-200"
     : statusLabel === "PAID IN FULL"
       ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/25 print:bg-emerald-50 print:text-emerald-800 print:ring-emerald-200"
       : statusLabel === "DEPOSIT PAID"
@@ -181,14 +219,25 @@ export function StudioVoucher({
         {discount > 0 ? (
           <div className="flex justify-between gap-4 text-zinc-400 print:text-slate-600">
             <span>Discount</span>
-            <span className="tabular-nums">−{formatMMK(discount)}</span>
+            <span className="tabular-nums">-{formatMMK(discount)}</span>
           </div>
         ) : null}
         <div className="flex justify-between gap-4 border-t border-white/15 pt-2 text-lg font-extrabold text-white print:border-slate-300 print:text-slate-950">
           <span>NET TOTAL</span>
           <span className="whitespace-nowrap tabular-nums">{formatMMK(total)}</span>
         </div>
-        {!isQuotation ? (
+        {isQuotation ? (
+          <>
+            <div className={`flex justify-between gap-4 pt-1 ${isFullyPaid ? "text-emerald-300 print:text-emerald-700" : "text-zinc-400 print:text-slate-600"}`}>
+              <span>{primaryLabel}</span>
+              <span className="tabular-nums">{formatMMK(primaryAmount)}</span>
+            </div>
+            <div className={`flex justify-between gap-4 ${balanceAfterRequest > 0 ? "font-bold text-amber-300 print:text-amber-700" : "font-medium text-zinc-400 print:text-slate-600"}`}>
+              <span>{paidAmount > 0 || isFullyPaid ? "Balance Due" : hasDepositRequest ? "Balance after deposit" : "Balance Due"}</span>
+              <span className="tabular-nums">{formatMMK(balanceAfterRequest)}</span>
+            </div>
+          </>
+        ) : (
           <>
             <div className="flex justify-between gap-4 pt-1 text-emerald-300 print:text-emerald-700">
               <span>Paid</span>
@@ -199,7 +248,7 @@ export function StudioVoucher({
               <span className="tabular-nums">{formatMMK(balanceDue)}</span>
             </div>
           </>
-        ) : null}
+        )}
       </section>
 
       <footer className="mt-6 border-t border-dashed border-white/15 pt-3 text-center text-[10px] leading-4 text-zinc-500 print:border-slate-300 print:text-slate-500">

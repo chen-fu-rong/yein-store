@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local studio sync cursor
+studio-sync/state/
+
+# Supabase CLI cache
+supabase/.temp/

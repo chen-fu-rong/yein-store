@@ -11,6 +11,14 @@ type ReceiptItem = {
   needs_3d_printing: boolean;
 };
 
+type ReceiptPayment = {
+  id: string;
+  amount: number;
+  payment_type: string;
+  note: string;
+  recorded_at: string;
+};
+
 type ReceiptOrder = {
   id: string;
   order_number: string;
@@ -22,6 +30,10 @@ type ReceiptOrder = {
   customer_handle: string;
   payment_status: string;
   order_source: string;
+  document_type?: string;
+  quotation_status?: string | null;
+  quotation_deposit?: number;
+  payments?: ReceiptPayment[];
   status: string;
   subtotal: number;
   shipping_fee: number;
@@ -46,6 +58,29 @@ function isReceiptOrder(value: unknown): value is ReceiptOrder {
     typeof order.customer_handle === "string" &&
     typeof order.payment_status === "string" &&
     typeof order.order_source === "string" &&
+    (order.document_type === undefined || typeof order.document_type === "string") &&
+    (order.quotation_deposit === undefined || typeof order.quotation_deposit === "number") &&
+    (order.quotation_status === undefined ||
+      order.quotation_status === null ||
+      typeof order.quotation_status === "string") &&
+    (order.payments === undefined ||
+      (Array.isArray(order.payments) &&
+        order.payments.every(
+          (payment) =>
+            typeof payment === "object" &&
+            payment !== null &&
+            "id" in payment &&
+            typeof payment.id === "string" &&
+            "amount" in payment &&
+            typeof payment.amount === "number" &&
+            Number.isFinite(payment.amount) &&
+            "payment_type" in payment &&
+            typeof payment.payment_type === "string" &&
+            "note" in payment &&
+            typeof payment.note === "string" &&
+            "recorded_at" in payment &&
+            typeof payment.recorded_at === "string",
+        ))) &&
     typeof order.status === "string" &&
     typeof order.subtotal === "number" &&
     Number.isFinite(order.subtotal) &&
@@ -78,6 +113,20 @@ function isReceiptOrder(value: unknown): value is ReceiptOrder {
         typeof item.needs_3d_printing === "boolean",
     )
   );
+}
+
+function formatMMK(amount: number) {
+  return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(amount)} MMK`;
+}
+
+function formatYangonDateTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Yangon",
+  }).format(date);
 }
 
 function getOrderSourceLabel(source: string) {
@@ -143,7 +192,7 @@ export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">
     <main className="min-h-screen bg-[#09090b] px-4 py-8 text-white sm:py-12 print:min-h-0 print:bg-white print:p-0">
       <div className="mx-auto max-w-4xl">
         <StudioVoucher
-          documentType="RECEIPT"
+          documentType={order.document_type === "quotation" ? "QUOTATION" : "RECEIPT"}
           documentNumber={order.order_code || order.order_number}
           date={placedDate}
           customerName={order.customer_name}
@@ -158,8 +207,36 @@ export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">
           total={order.total}
           paidAmount={order.paid_amount}
           balanceDue={order.balance_due}
+          quotationDeposit={order.quotation_deposit ?? 0}
           paymentStatus={order.payment_status}
         />
+        {order.payments && order.payments.length > 0 ? (
+          <section className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5 print:mt-4 print:rounded-xl print:border-slate-200 print:bg-white print:p-4 print:text-slate-900">
+            <h2 className="text-sm font-semibold text-white print:text-slate-900">Payment history</h2>
+            <ul className="mt-3 divide-y divide-white/10 print:divide-slate-200">
+              {order.payments.map((payment) => (
+                <li key={payment.id} className="flex items-start justify-between gap-3 py-2 text-sm">
+                  <span className="min-w-0">
+                    <span className="block font-medium text-white print:text-slate-900">
+                      {payment.payment_type}
+                    </span>
+                    <span className="block text-xs text-zinc-400 print:text-slate-500">
+                      {formatYangonDateTime(payment.recorded_at)}
+                    </span>
+                    {payment.note ? (
+                      <span className="block truncate text-xs text-zinc-400 print:text-slate-500">
+                        {payment.note}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="whitespace-nowrap font-semibold tabular-nums text-white print:text-slate-900">
+                    {formatMMK(payment.amount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         <div className="print:hidden">
           <ReceiptActions orderNumber={order.order_number} />
         </div>
