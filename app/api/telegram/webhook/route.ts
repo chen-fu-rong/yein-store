@@ -185,6 +185,10 @@ export async function POST(request: Request) {
       await answerCallback(token, callbackQueryId, "This order is no longer pending.", true);
       return Response.json({ ok: true });
     }
+    await serviceSupabase
+      .from("order_stock_reservations")
+      .delete()
+      .eq("order_id", orderId);
 
     await answerCallback(token, callbackQueryId, "Payment declined.");
     if (validMessage) {

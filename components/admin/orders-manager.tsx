@@ -68,9 +68,29 @@ export function OrdersManager({
     paidAmount: "0",
   });
   const [savingEdit, setSavingEdit] = useState(false);
+  const [openingSlipId, setOpeningSlipId] = useState<string | null>(null);
   const [newOrderNotice, setNewOrderNotice] = useState("");
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("default");
   const noticeTimeout = useRef<number | null>(null);
+
+  async function openPaymentSlip(order: Order) {
+    if (!order.payment_slip_url) return;
+    setOpeningSlipId(order.id);
+    try {
+      const response = await fetch("/api/admin/payment-slips", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: order.payment_slip_url }),
+      });
+      const result = await response.json();
+      if (!response.ok || typeof result.url !== "string") throw new Error(result.error || "Unable to open payment slip.");
+      window.open(result.url, "_blank", "noopener,noreferrer");
+    } catch (slipError) {
+      setError(getErrorMessage(slipError, "Unable to open payment slip"));
+    } finally {
+      setOpeningSlipId(null);
+    }
+  }
 
   const fetchOrders = useCallback(async (showLoading = true) => {
     try {
@@ -542,14 +562,14 @@ export function OrdersManager({
                   <p className="mt-1 text-2xl font-bold text-slate-900">{formatMMK(Number(order.total))}</p>
 
                   {order.payment_slip_url ? (
-                    <a
-                      href={order.payment_slip_url}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => void openPaymentSlip(order)}
+                      disabled={openingSlipId === order.id}
                       className="mt-4 inline-block rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white"
                     >
-                      View payment slip
-                    </a>
+                      {openingSlipId === order.id ? "Opening slip..." : "View payment slip"}
+                    </button>
                   ) : (
                     <p className="mt-4 text-sm text-slate-500">No payment slip uploaded.</p>
                   )}

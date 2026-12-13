@@ -147,7 +147,7 @@ export default function RegisterPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-2 block h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-white shadow-sm outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
-                placeholder="????????"
+                placeholder="Create a password"
                 minLength={6}
                 autoComplete="new-password"
               />

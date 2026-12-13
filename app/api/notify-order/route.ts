@@ -106,7 +106,7 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "Request body must be valid JSON." }, { status: 400 });
   }
 
-  if (!isRecord(body) || !isUuid(body.orderId) || typeof body.orderNumber !== "string") {
+  if (!isRecord(body) || !isUuid(body.orderId) || typeof body.orderNumber !== "string" || typeof body.receiptToken !== "string") {
     return Response.json({ ok: false, error: "A valid order ID and order number are required." }, { status: 400 });
   }
 
@@ -130,6 +130,7 @@ export async function POST(request: Request) {
 
   const { data: receipt, error: receiptError } = await supabase.rpc("get_store_receipt", {
     p_order_id: body.orderId,
+    p_receipt_token: body.receiptToken,
   });
   if (receiptError) {
     console.error("Unable to verify order for Telegram notification:", receiptError.message);
@@ -159,13 +160,7 @@ export async function POST(request: Request) {
   ) {
     return Response.json({ ok: false, error: "Notification details do not match the saved order." }, { status: 409 });
   }
-  let paymentSlipUrl: URL;
-  try {
-    paymentSlipUrl = new URL(receipt.payment_slip_url);
-  } catch {
-    return Response.json({ ok: false, error: "The saved payment slip URL is invalid." }, { status: 422 });
-  }
-  if (paymentSlipUrl.protocol !== "https:" && paymentSlipUrl.protocol !== "http:") {
+  if (!/^payment-slips\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp|gif)$/i.test(receipt.payment_slip_url)) {
     return Response.json({ ok: false, error: "The saved payment slip URL is invalid." }, { status: 422 });
   }
 
@@ -194,8 +189,7 @@ export async function POST(request: Request) {
     "",
     `<b>Total Amount:</b> ${formatMMK(receipt.total)}`,
     "",
-    `<a href="${escapeHtml(paymentSlipUrl.toString())}">View Payment Slip</a>`,
-    `<a href="${new URL(`/receipt/${encodeURIComponent(receipt.id)}`, origin).toString()}">Digital Receipt</a>`,
+    `<a href="${new URL(`/receipt/${encodeURIComponent(receipt.id)}?token=${encodeURIComponent(String(body.receiptToken))}`, origin).toString()}">Digital Receipt</a>`,
     `<a href="${new URL("/admin", origin).toString()}">Admin Dashboard</a>`,
   ];
   let message = messageLines.join("\n");

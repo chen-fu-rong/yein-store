@@ -25,6 +25,7 @@ type CartContextType = {
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
   clearCart: () => void;
+  reconcileItems: (items: CartItem[]) => void;
 };
 
 const CART_STORAGE_KEY = "yein-store-cart";
@@ -134,10 +135,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
   };
 
   const clearCart = () => updateCart(() => EMPTY_ITEMS);
+  const reconcileItems = (nextItems: CartItem[]) =>
+    updateCart(() => nextItems);
 
   return (
     <CartContext.Provider
-      value={{ items, itemCount, subtotal, addItem, removeItem, updateQuantity, clearCart }}
+      value={{ items, itemCount, subtotal, addItem, removeItem, updateQuantity, clearCart, reconcileItems }}
     >
       {children}
     </CartContext.Provider>

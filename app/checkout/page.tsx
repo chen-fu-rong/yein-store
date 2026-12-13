@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/components/providers/cart-provider";
 import { supabase } from "@/lib/supabase/client";
+import { ArrowLeft } from "lucide-react";
 
 const CUSTOMER_INFO_STORAGE_KEY = "yein-customer-info";
 
@@ -49,7 +50,7 @@ function getErrorMessage(error: unknown) {
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { items, subtotal, clearCart } = useCart();
+  const { items, subtotal, clearCart, reconcileItems } = useCart();
   const shipping = 0;
   const total = subtotal + shipping;
 
@@ -66,6 +67,65 @@ export default function CheckoutPage() {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [uploadedUrl, setUploadedUrl] = useState("");
   const [error, setError] = useState("");
+  const submissionRef = useRef(false);
+  const reconciliationSignatureRef = useRef("");
+
+  useEffect(() => {
+    if (items.length === 0) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [items.length]);
+  const checkoutIdempotencyKey = useRef("");
+
+  useEffect(() => {
+    if (!supabase || items.length === 0) return;
+    const signature = items.map((item) => `${item.id}:${item.price}:${item.quantity}`).join("|");
+    if (reconciliationSignatureRef.current === signature) return;
+    reconciliationSignatureRef.current = signature;
+    let cancelled = false;
+    void supabase
+      .from("products")
+      .select("id,name,price,stock,image_url")
+      .in("id", items.map((item) => item.id))
+      .then(({ data, error: reconciliationError }) => {
+        if (cancelled) return;
+        if (reconciliationError) {
+          setCustomerInfoNotice("Live inventory could not be checked. The server will verify stock and prices again at checkout.");
+          return;
+        }
+        const liveItems = new Map((data ?? []).map((product) => [product.id, product]));
+        const reconciled = items.flatMap((item) => {
+          const live = liveItems.get(item.id);
+          if (!live) return [];
+          const quantity = Math.min(item.quantity, live.stock);
+          if (quantity <= 0) return [];
+          return [{
+            ...item,
+            name: live.name,
+            price: Number(live.price),
+            quantity,
+            image_url: live.image_url,
+          }];
+        });
+        reconcileItems(reconciled);
+        const changed =
+          reconciled.length !== items.length ||
+          reconciled.some((item) => {
+            const original = items.find((entry) => entry.id === item.id);
+            return !original ||
+              original.name !== item.name ||
+              original.price !== item.price ||
+              original.quantity !== item.quantity;
+          });
+        if (changed) {
+          setCustomerInfoNotice("Your cart was updated because some items changed price, stock, or availability.");
+        }
+      });
+    return () => { cancelled = true; };
+  }, [items, reconcileItems]);
 
   const syncSignedInCustomerInfo = useCallback(async () => {
     if (!supabase) return;
@@ -236,11 +296,7 @@ export default function CheckoutPage() {
       .upload(fileName, file, { upsert: false, contentType: file.type });
 
     if (uploadError) throw uploadError;
-
-    const { data: urlData } = supabase.storage
-      .from("public-assets")
-      .getPublicUrl(data.path);
-    return urlData.publicUrl;
+    return data.path;
   }
 
   async function handleSlipUpload() {
@@ -257,6 +313,7 @@ export default function CheckoutPage() {
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
+      submissionRef.current = false;
       setUploading(false);
     }
   }
@@ -278,6 +335,14 @@ export default function CheckoutPage() {
     if (!supabase) {
       setError("Supabase is not configured yet. Add your environment variables to enable checkout.");
       return;
+    }
+    if (submissionRef.current) return;
+    submissionRef.current = true;
+    if (!checkoutIdempotencyKey.current) {
+      checkoutIdempotencyKey.current =
+        typeof crypto !== "undefined"
+          ? crypto.randomUUID()
+          : `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     }
 
     try {
@@ -321,12 +386,13 @@ export default function CheckoutPage() {
         p_customer_name: customerInfo.name.trim(),
         p_customer_phone: customerInfo.phone.trim(),
         p_customer_address: customerInfo.address.trim(),
-        p_payment_slip_url: slipUrl,
+        p_payment_slip_path: slipUrl,
         p_items: items.map((item) => ({
           id: item.id,
           quantity: item.quantity,
           unit_price: item.price,
         })),
+        p_idempotency_key: checkoutIdempotencyKey.current,
       });
 
       if (orderError) throw orderError;
@@ -336,7 +402,9 @@ export default function CheckoutPage() {
         !("id" in orderData) ||
         typeof orderData.id !== "string" ||
         !("order_number" in orderData) ||
-        typeof orderData.order_number !== "string"
+        typeof orderData.order_number !== "string" ||
+        !("receipt_token" in orderData) ||
+        typeof orderData.receipt_token !== "string"
       ) {
         throw new Error("The order was created but its receipt ID was not returned.");
       }
@@ -348,6 +416,7 @@ export default function CheckoutPage() {
           body: JSON.stringify({
             orderId: orderData.id,
             orderNumber: orderData.order_number,
+            receiptToken: orderData.receipt_token,
             customerName: customerInfo.name.trim(),
             customerPhone: customerInfo.phone.trim(),
             customerAddress: customerInfo.address.trim(),
@@ -377,7 +446,7 @@ export default function CheckoutPage() {
         });
 
       clearCart();
-      router.replace(`/receipt/${encodeURIComponent(orderData.id)}`);
+      router.replace(`/receipt/${encodeURIComponent(orderData.id)}?token=${encodeURIComponent(orderData.receipt_token)}`);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -390,7 +459,7 @@ export default function CheckoutPage() {
     <main className="min-h-screen min-w-0 px-4 py-8 sm:px-6 sm:py-12">
       <div className="mx-auto mb-6 max-w-6xl">
         <Link href="/cart" className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 transition hover:text-white">
-          <span aria-hidden="true">?</span> Back to bag
+          <ArrowLeft size={16} aria-hidden="true" /> Back to bag
         </Link>
       </div>
       <form onSubmit={handlePlaceOrder} className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[1.35fr_0.85fr] lg:items-start">
@@ -488,7 +557,7 @@ export default function CheckoutPage() {
                   <div key={item.id} className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#18181b] p-4">
                     <div className="min-w-0">
                       <p className="truncate font-medium text-white">{item.name}</p>
-                      <p className="mt-1 text-sm tabular-nums text-zinc-400">{formatMMK(item.price)} ? {item.quantity}</p>
+                      <p className="mt-1 text-sm tabular-nums text-zinc-400">{formatMMK(item.price)} · {item.quantity}</p>
                     </div>
                     <p className="shrink-0 text-sm font-semibold tabular-nums text-white">{formatMMK(item.price * item.quantity)}</p>
                   </div>

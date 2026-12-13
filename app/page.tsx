@@ -69,7 +69,7 @@ export default async function Home() {
           <p className="mb-5 text-xs font-semibold tracking-[0.2em] text-amber-400">
             YANGON · 3D FABRICATION STUDIO
           </p>
-          <h1 className="max-w-xl text-5xl font-bold leading-[0.98] tracking-[-0.035em] text-white sm:text-6xl lg:text-7xl">
+          <h1 className="max-w-xl text-4xl font-bold leading-[1.02] tracking-[-0.035em] text-white sm:text-6xl lg:text-6xl xl:text-7xl">
             Everyday objects, sculpted layer by layer.
           </h1>
           <p className="mt-6 max-w-lg text-base leading-7 text-zinc-400 sm:text-lg">

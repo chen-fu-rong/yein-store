@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/components/providers/cart-provider";
+import { Minus, Plus, MessageCircle } from "lucide-react";
 
 type StoreProduct = {
   id: string;
@@ -51,14 +52,14 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
 
   return (
     <article className="min-w-0 overflow-hidden rounded-3xl border border-white/10 bg-[#111114] transition hover:border-white/20">
-      <div className="relative aspect-[4/3] bg-[#18181b]">
+      <div className="relative aspect-[4/3] overflow-hidden bg-[#18181b]">
         {isCloudinaryUrl(product.image_url) ? (
           <Image
             src={product.image_url}
             alt={product.name}
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            className="object-cover"
+            className="object-cover transition duration-500 hover:scale-[1.025]"
           />
         ) : (
           <div className="grid h-full place-items-center text-sm text-zinc-500">
@@ -69,7 +70,7 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
 
       <div className="space-y-4 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-white">{product.name}</h2>
+          <h2 className="min-w-0 text-xl font-semibold tracking-[-0.02em] text-white">{product.name}</h2>
           <span
             className={`rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums ${
               inStock
@@ -97,7 +98,7 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
                   onClick={() => setQuantity((current) => Math.max(1, current - 1))}
                   className="grid size-9 place-items-center rounded-full border border-white/10 bg-white/5 text-lg font-semibold text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  ?
+                  <Minus size={16} aria-hidden="true" />
                 </button>
                 <output aria-live="polite" className="min-w-6 text-center text-sm font-semibold tabular-nums text-white">
                   {quantity}
@@ -109,7 +110,7 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
                   onClick={() => setQuantity((current) => Math.min(product.stock, current + 1))}
                   className="grid size-9 place-items-center rounded-full border border-white/10 bg-white/5 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  +
+                  <Plus size={16} aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -137,11 +138,12 @@ export default function StoreProductCard({ product }: { product: StoreProduct })
           </>
         ) : (
                     <a
-            href={`https://t.me/applingg?text=${encodeURIComponent(`?????????? ${product.name} ??? ???????????????? Pre-order ??????????????`)}`}
+            href={`https://t.me/applingg?text=${encodeURIComponent(`Hi Yein Studio, I would like to pre-order ${product.name}. Please share availability and payment details.`)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-white px-4 py-2.5 text-center text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-center text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
           >
+            <MessageCircle size={17} aria-hidden="true" />
             Pre-order via Telegram
           </a>
         )}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/components/providers/cart-provider";
+import { ArrowLeft, Minus, Plus, ShoppingBag, LockKeyhole } from "lucide-react";
 
 function formatMMK(value: number) {
   return `${new Intl.NumberFormat("en-US").format(value)} MMK`;
@@ -34,14 +35,16 @@ export default function CartPage() {
           </div>
           {items.length > 0 ? (
             <Link href="/store" className="text-sm font-medium text-zinc-300 transition hover:text-white">
-              Continue shopping ?
+              <span className="inline-flex items-center gap-2"><ArrowLeft size={15} aria-hidden="true" /> Continue shopping</span>
             </Link>
           ) : null}
         </div>
 
         {items.length === 0 ? (
           <div className="rounded-3xl border border-white/10 bg-[#111114] p-10 text-center sm:p-14">
-            <div className="mx-auto grid size-14 place-items-center rounded-2xl border border-white/10 bg-white/5 text-2xl text-zinc-300">??</div>
+            <div className="mx-auto grid size-14 place-items-center rounded-2xl border border-white/10 bg-white/5 text-zinc-300">
+              <ShoppingBag size={24} aria-hidden="true" />
+            </div>
             <p className="mt-5 text-xl font-semibold text-white">Your cart is empty</p>
             <p className="mt-2 text-sm text-zinc-400">Discover ready-made pieces or request a custom 3D print.</p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -80,7 +83,7 @@ export default function CartPage() {
                           onClick={() => updateQuantity(item.id, item.quantity - 1)}
                           className="grid h-8 w-8 place-items-center rounded-full text-lg text-zinc-300 transition hover:bg-white/10 hover:text-white"
                         >
-                          ?
+                          <Minus size={16} aria-hidden="true" />
                         </button>
                         <span className="w-8 text-center text-sm font-medium tabular-nums">{item.quantity}</span>
                         <button
@@ -89,7 +92,7 @@ export default function CartPage() {
                           onClick={() => updateQuantity(item.id, item.quantity + 1)}
                           className="grid h-8 w-8 place-items-center rounded-full text-lg text-zinc-300 transition hover:bg-white/10 hover:text-white"
                         >
-                          +
+                          <Plus size={16} aria-hidden="true" />
                         </button>
                       </div>
                       <button
@@ -127,7 +130,10 @@ export default function CartPage() {
               <Link href="/checkout" className="mt-6 block">
                 <Button className="w-full">Proceed to Checkout</Button>
               </Link>
-              <p className="mt-4 text-center text-xs text-zinc-500">Secure checkout ? Delivery / pickup</p>
+              <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-xs text-zinc-500">
+                <LockKeyhole size={12} aria-hidden="true" />
+                Secure checkout · Delivery / pickup
+              </p>
             </aside>
           </div>
         )}

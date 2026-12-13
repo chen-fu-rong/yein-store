@@ -141,11 +141,19 @@ function getOrderSourceLabel(source: string) {
   return labels[source] ?? "Website";
 }
 
-export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">) {
+export default async function ReceiptPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ token?: string }>;
+}) {
   const { id } = await params;
+  const { token } = await searchParams;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
     notFound();
   }
+  if (!token || token.length < 16) notFound();
 
   const supabase = await createClient();
   if (!supabase) {
@@ -158,7 +166,10 @@ export default async function ReceiptPage({ params }: PageProps<"/receipt/[id]">
     );
   }
 
-  const { data, error } = await supabase.rpc("get_store_receipt", { p_order_id: id });
+  const { data, error } = await supabase.rpc("get_store_receipt", {
+    p_order_id: id,
+    p_receipt_token: token,
+  });
   if (error) {
     console.error("Unable to load receipt:", error.message);
     return (

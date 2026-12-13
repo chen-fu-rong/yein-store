@@ -6,7 +6,7 @@ type ReceiptActionsProps = {
 
 export function ReceiptActions({ orderNumber }: ReceiptActionsProps) {
   function sendToTelegram() {
-    const message = `?????????? Yein Studio ?? ???????????? ${orderNumber} ????? E-Voucher ??? ???????????\n${window.location.href}`;
+    const message = `Please view my Yein Studio E-Voucher for order ${orderNumber}:\n${window.location.href}`;
     window.open(
       `https://t.me/applingg?text=${encodeURIComponent(message)}`,
       "_blank",

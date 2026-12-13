@@ -1,6 +1,7 @@
 import { createPublicClient } from "@/lib/supabase/server";
 import StoreProductCard from "@/components/store-product-card";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 
 export const revalidate = 60;
 
@@ -51,9 +52,12 @@ export default async function StorePage() {
   return (
     <main className="min-w-0 px-4 py-8 sm:px-6 sm:py-12">
       <div className="mx-auto max-w-7xl">
-        <header className="mb-10 overflow-hidden rounded-[2rem] border border-white/10 bg-[radial-gradient(circle_at_top_right,rgba(251,191,36,0.12),transparent_35%),linear-gradient(180deg,#141417_0%,#111114_100%)] p-6 sm:p-8">
-          <Link href="/" className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 transition hover:text-white">
-            <span aria-hidden="true">?</span> Home
+        <header className="mb-8 overflow-hidden rounded-[2rem] border border-white/10 bg-[radial-gradient(circle_at_top_right,rgba(251,191,36,0.12),transparent_35%),linear-gradient(180deg,#141417_0%,#111114_100%)] p-5 sm:mb-10 sm:p-8">
+          <Link href="/" className="inline-flex min-h-10 items-center gap-2 rounded-full pr-3 text-sm font-medium text-zinc-400 transition hover:text-white">
+            <span className="grid size-9 place-items-center rounded-full border border-white/10 bg-white/5">
+              <ArrowLeft size={16} aria-hidden="true" />
+            </span>
+            Home
           </Link>
           <div className="mt-5 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div>
