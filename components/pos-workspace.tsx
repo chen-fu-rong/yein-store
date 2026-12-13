@@ -2390,7 +2390,7 @@ export function POSWorkspace() {
       setHistoryLinkTarget("");
       await Promise.all([refreshPrintHistory(), refreshOrderBoard(), refreshStudioSync()]);
     } catch (error) {
-      setPrintHistoryError(error instanceof Error ? error.message : "Unable to link print run to the order.");
+      setPrintHistoryError(getOrderWorkflowError(error, "Unable to link print run to the order."));
     } finally {
       setPrintHistoryBusyId(null);
     }
