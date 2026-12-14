@@ -57,7 +57,11 @@ Scheduler "At startup".
 
 The sidecar reads Bambuddy print archives using
 `GET /api/v1/archives/prints?date_from=...` and Spoolman spools from
-`GET /api/v1/spool`. Bambuddy archive items are mapped from `print_name`,
+`GET /api/v1/spool`. That archive list only contains finished prints, so the
+sidecar also reads each printer's `current_archive_id` from
+`GET /api/v1/printers/{id}/status` and fetches that archive to sync the
+in-progress print as `printing`; it is updated in place when the print finishes.
+Bambuddy archive items are mapped from `print_name`,
 `filament_used_grams`, `duration_seconds`, `cost`, and the `aborted` status is
 treated as cancelled. If the selected Bambuddy build exposes a different printer
 status endpoint, the sync still proceeds and reports the printer as offline

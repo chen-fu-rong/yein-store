@@ -45,6 +45,7 @@ type ReportRun = {
   status: string;
   filament_cost: number;
   power_wear_cost: number;
+  exclude_from_pnl?: boolean;
 };
 
 type ReportOrderSource = {
@@ -196,7 +197,7 @@ export async function buildStudioReport(
 
   let runsQuery = supabase
     .from("print_runs")
-    .select("status, filament_cost, power_wear_cost");
+    .select("status, filament_cost, power_wear_cost, exclude_from_pnl");
   if (range.start) runsQuery = runsQuery.gte("created_at", range.start);
   if (range.end) runsQuery = runsQuery.lt("created_at", range.end);
 
@@ -237,7 +238,7 @@ export async function buildStudioReport(
     actual_cost: numberValue(row.actual_cost),
     net_profit: numberValue(row.net_profit),
   }));
-  const runs = ((runsResult.data ?? []) as (ReportRun & { exclude_from_pnl?: boolean })[]).filter((run) => run.exclude_from_pnl !== true);
+  const runs = ((runsResult.data ?? []) as ReportRun[]).filter((run) => run.exclude_from_pnl !== true);
   const expenses = (expensesResult.data ?? []).map((row): ReportExpense => ({
     id: row.id,
     expense_date: row.expense_date,
@@ -259,9 +260,12 @@ export async function buildStudioReport(
     return sum + (outstandingStatus ? numberValue(order.balance_due) : 0);
   }, 0);
   const totalExtraCost = eligibleOrders.reduce((sum, order) => sum + numberValue(order.extra_cost), 0);
-  const totalFilamentCost = runs.reduce((sum, run) => sum + numberValue(run.filament_cost), 0);
-  const totalPowerWearCost = runs.reduce((sum, run) => sum + numberValue(run.power_wear_cost), 0);
-  const totalFailedWaste = runs.reduce((sum, run) =>
+  // Runs that are still printing carry estimated/partial cost; count them
+  // once they finish so P&L never books an unfinished print.
+  const costedRuns = runs.filter((run) => run.status !== "printing");
+  const totalFilamentCost = costedRuns.reduce((sum, run) => sum + numberValue(run.filament_cost), 0);
+  const totalPowerWearCost = costedRuns.reduce((sum, run) => sum + numberValue(run.power_wear_cost), 0);
+  const totalFailedWaste = costedRuns.reduce((sum, run) =>
     sum + (run.status === "failed" || run.status === "cancelled"
       ? numberValue(run.filament_cost) + numberValue(run.power_wear_cost)
       : 0), 0);

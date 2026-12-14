@@ -226,6 +226,30 @@ def normalized_status(value):
     return None
 
 
+def archive_run_id(raw, index):
+    # Archive list items expose the run id as `id`; an in-progress archive
+    # detail has `run_id: null` and the active run under `latest_run_id`.
+    for key in ("bambuddy_run_id", "run_id", "latest_run_id", "id"):
+        value = raw.get(key)
+        if value is not None:
+            return int(value)
+    return index
+
+
+def normalize_duration(raw, status, started_at):
+    for key in ("duration_sec", "print_duration", "duration_seconds", "actual_time_seconds"):
+        value = raw.get(key)
+        if value is not None:
+            return max(0, int(float(value)))
+    if status == "printing" and started_at:
+        try:
+            started = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
+        except ValueError:
+            return 0
+        return max(0, int((datetime.now(timezone.utc) - started).total_seconds()))
+    return 0
+
+
 def normalize_runs(payload, spool_prices):
     runs = []
     archive_times = []
@@ -234,35 +258,28 @@ def normalize_runs(payload, spool_prices):
             continue
         try:
             archive_id = int(archive_id)
-            run_id = int(raw.get("bambuddy_run_id", raw.get("run_id", raw.get("id", index))) or 0)
+            run_id = archive_run_id(raw, index)
         except (TypeError, ValueError):
             continue
 
         filename = (
-            raw.get("filename")
+            raw.get("print_name")
+            or raw.get("filename")
             or raw.get("file_name")
             or raw.get("gcode_file")
-            or raw.get("print_name")
         )
         status = normalized_status(raw.get("status", raw.get("state")))
         if not filename or not status:
             continue
 
+        started_at = iso_datetime(raw.get("started_at", raw.get("start_time")))
+        completed_at = iso_datetime(raw.get("completed_at", raw.get("end_time")))
         try:
             actual_grams = max(
                 0.0,
                 float(raw.get("actual_grams", raw.get("used_filament_grams", raw.get("filament_used_grams", 0))) or 0),
             )
-            duration_sec = max(
-                0,
-                int(float(
-                    raw.get(
-                        "duration_sec",
-                        raw.get("print_duration", raw.get("duration_seconds", 0)),
-                    )
-                    or 0
-                )),
-            )
+            duration_sec = normalize_duration(raw, status, started_at)
             spoolman_id = raw.get("spoolman_id", raw.get("spool_id"))
             spoolman_id = int(spoolman_id) if spoolman_id is not None else None
         except (TypeError, ValueError):
@@ -280,8 +297,6 @@ def normalize_runs(payload, spool_prices):
         except (TypeError, ValueError):
             filament_cost = 0.0
 
-        started_at = iso_datetime(raw.get("started_at", raw.get("start_time")))
-        completed_at = iso_datetime(raw.get("completed_at", raw.get("end_time")))
         for run_time in (started_at, completed_at):
             if run_time:
                 archive_times.append(run_time)
@@ -302,18 +317,19 @@ def normalize_runs(payload, spool_prices):
     return runs, max(archive_times) if archive_times else None
 
 
-def printer_online():
+def fetch_printer_statuses():
     endpoint = urljoin(BAMBUDDY_URL + "/", "api/v1/printers/")
     try:
         _, payload = request_json(endpoint, headers={"X-API-Key": BAMBUDDY_API_KEY})
     except (HTTPError, URLError, TimeoutError, ValueError, OSError):
-        return False
+        return []
 
     try:
         printers = list_payload(payload, ("printers", "items", "data"))
     except ValueError:
-        return False
+        return []
 
+    statuses = []
     for printer in printers:
         if not isinstance(printer, dict):
             continue
@@ -333,10 +349,50 @@ def printer_online():
         except (HTTPError, URLError, TimeoutError, ValueError, OSError):
             continue
 
-        if isinstance(status, dict) and status.get("connected") is True:
-            return True
+        if isinstance(status, dict):
+            statuses.append(status)
+    return statuses
 
-    return False
+
+def printer_online(statuses=None):
+    if statuses is None:
+        statuses = fetch_printer_statuses()
+    return any(status.get("connected") is True for status in statuses)
+
+
+def fetch_active_archives(statuses):
+    # Bambuddy's archives list only returns finished prints. The archive that
+    # is currently printing is linked from the printer status instead.
+    archives = []
+    seen = set()
+    for status in statuses:
+        archive_id = status.get("current_archive_id")
+        if archive_id is None:
+            continue
+        try:
+            archive_id = int(archive_id)
+        except (TypeError, ValueError):
+            continue
+        if archive_id in seen:
+            continue
+        seen.add(archive_id)
+
+        endpoint = urljoin(
+            BAMBUDDY_URL + "/",
+            f"api/v1/archives/{quote(str(archive_id), safe='')}",
+        )
+        try:
+            _, archive = request_json(
+                endpoint,
+                headers={"X-API-Key": BAMBUDDY_API_KEY, "Accept": "application/json"},
+            )
+        except (HTTPError, URLError, TimeoutError, ValueError, OSError) as error:
+            LOG.warning("Could not fetch active archive %s (%s).", archive_id, error)
+            continue
+
+        if isinstance(archive, dict) and normalized_status(archive.get("status")) == "printing":
+            archives.append(archive)
+    return archives
 
 
 def post_batch_with_retry(batch):
@@ -380,10 +436,20 @@ def synchronize_once(cursor):
         LOG.warning("Could not reach Spoolman (%s); syncing print runs without spool data.", error)
         spools, spool_prices = [], {}
     runs, last_archive_time = normalize_runs(archive_payload, spool_prices)
+    printer_statuses = fetch_printer_statuses()
+    active_archives = fetch_active_archives(printer_statuses)
+    if active_archives:
+        active_runs, _ = normalize_runs({"items": active_archives}, spool_prices)
+        seen_runs = {(run["bambuddy_archive_id"], run["bambuddy_run_id"]) for run in runs}
+        for run in active_runs:
+            key = (run["bambuddy_archive_id"], run["bambuddy_run_id"])
+            if key not in seen_runs:
+                seen_runs.add(key)
+                runs.append(run)
     batch = {
         "runs": runs,
         "spools": spools,
-        "printer_online": printer_online(),
+        "printer_online": printer_online(printer_statuses),
         "last_archive_time": last_archive_time,
     }
     response = post_batch_with_retry(batch)
