@@ -936,6 +936,7 @@ function OrderCard({
   const [savingStatus, setSavingStatus] = useState(false);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentError, setPaymentError] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const draftStatus =
     statusDraft.orderId === order.id && statusDraft.baseStatus === order.rawStatus
       ? statusDraft.status
@@ -1018,21 +1019,11 @@ function OrderCard({
           {copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy failed" : "Copy"}
         </button>
       </div>
-      {order.items.some((item) => item.needs3DPrinting) ? (
-        <p className="mt-1.5 text-[10px] leading-4 text-violet-700">
-          Name each slicer file with this code (e.g. {order.orderCode}_part.3mf) so Bambuddy prints link to this order.
-        </p>
-      ) : null}
       <div className="mt-4">
         <h3 className="truncate text-sm font-semibold text-slate-900">{order.customer}</h3>
-        {isOnline && (order.customerPhone || order.customerAddress) ? (
-          <p className="mt-0.5 truncate text-[11px] text-slate-500" title={order.customerAddress}>
-            {[order.customerPhone, order.customerAddress].filter(Boolean).join(" · ")}
-          </p>
-        ) : null}
         {order.items.length > 0 ? (
           <ul className="mt-2 space-y-1">
-            {order.items.slice(0, 3).map((item, index) => (
+            {order.items.slice(0, 1).map((item, index) => (
               <li key={`${order.id}-${item.name}-${index}`} className="flex items-start justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
                 <span className="min-w-0 truncate text-xs text-slate-700">
                   {item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ""}
@@ -1042,9 +1033,9 @@ function OrderCard({
                 </span>
               </li>
             ))}
-            {order.items.length > 3 ? (
+            {order.items.length > 1 ? (
               <li className="px-2.5 text-[10px] font-semibold text-slate-500">
-                +{order.items.length - 3} more items
+                +{order.items.length - 1} more items
               </li>
             ) : null}
           </ul>
@@ -1059,39 +1050,6 @@ function OrderCard({
         <span className="text-xs text-slate-400">Total</span>
         <span className="text-sm font-semibold text-slate-900">{formatMMK(order.price)}</span>
       </div>
-      <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
-        <div className="flex items-center justify-between gap-2">
-          <span>Paid</span>
-          <span className="font-semibold text-slate-800">{formatMMK(order.paidAmount)}</span>
-        </div>
-        <div className="mt-1 flex items-center justify-between gap-2">
-          <span>Balance</span>
-          <span className={`font-semibold ${order.balanceDue > 0 ? "text-amber-700" : "text-emerald-700"}`}>{formatMMK(order.balanceDue)}</span>
-        </div>
-        {order.documentType === "quotation" && order.quotationDeposit > 0 && order.paidAmount === 0 ? (
-          <div className="mt-1 flex items-center justify-between gap-2 border-t border-slate-200 pt-1">
-            <span>Deposit requested</span>
-            <span className="font-semibold text-amber-700">{formatMMK(order.quotationDeposit)}</span>
-          </div>
-        ) : null}
-      </div>
-      {order.payments.length > 0 ? (
-        <details className="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
-          <summary className="cursor-pointer text-[11px] font-semibold text-slate-700">Payment history ({order.payments.length})</summary>
-          <div className="mt-2 space-y-1.5">
-            {order.payments.slice(0, 4).map((payment) => (
-              <div key={payment.id} className="flex items-start justify-between gap-2 text-[10px] text-slate-500">
-                <span className="min-w-0">
-                  <span className="font-medium text-slate-700">{payment.payment_type}</span>
-                  <span className="block truncate">{formatYangonDateTime(payment.recorded_at)}</span>
-                  {payment.note ? <span className="block truncate text-slate-400">{payment.note}</span> : null}
-                </span>
-                <span className="whitespace-nowrap font-semibold text-slate-700">{formatMMK(payment.amount)}</span>
-              </div>
-            ))}
-          </div>
-        </details>
-      ) : null}
       {isOnline ? (
         order.paymentStatus === "pending" || order.paymentStatus === "rejected" ? (
           <div className={`mt-2 rounded-lg border p-2.5 ${order.paymentStatus === "rejected" ? "border-rose-200 bg-rose-50" : "border-amber-200 bg-amber-50"}`}>
@@ -1155,59 +1113,6 @@ function OrderCard({
           Fully paid
         </p>
       )}
-      {order.actualCost > 0 ? (
-        <div className="mt-2 space-y-1 text-xs">
-          <p className="flex justify-between gap-2 text-slate-500">
-            <span>Actual cost</span>
-            <span>{formatMMK(order.actualCost)}</span>
-          </p>
-          <p className="flex justify-between gap-2 font-semibold text-slate-700">
-            <span>Net profit</span>
-            <span>{formatMMK(order.netProfit)}</span>
-          </p>
-        </div>
-      ) : null}
-      {order.documentType === "quotation" ? (
-        <label className="mt-3 block text-[11px] font-semibold text-slate-700">
-          Quotation status
-          <select
-            value={order.quotationStatus ?? "quoted"}
-            onChange={(event) => void onSetQuotationStatus(order.id, event.target.value as QuotationStatus)}
-            className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700"
-          >
-            <option value="draft">Draft</option>
-            <option value="quoted">Quoted</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="converted">Converted</option>
-            <option value="cancelled">Cancelled</option>
-            <option value="expired">Expired</option>
-          </select>
-        </label>
-      ) : null}
-      <div className="mt-3 flex gap-2">
-        <a
-          href={`/api/admin/pos-voucher?orderId=${order.id}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          <FileBox size={12} /> Voucher
-        </a>
-        <button
-          type="button"
-          onClick={() => onEdit(order)}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          <Pencil size={12} /> Edit
-        </button>
-        <button
-          type="button"
-          onClick={() => void onDelete(order)}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
-        >
-          <Trash2 size={12} /> Delete
-        </button>
-      </div>
       {advanceLabel ? (
         <button
           type="button"
@@ -1226,6 +1131,123 @@ function OrderCard({
           Archive / Remove
         </button>
       ) : null}
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((current) => !current)}
+        className="mt-3 flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+      >
+        <span>{expanded ? "Hide details" : "Show details"}</span>
+        <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+      </button>
+      {expanded ? (
+        <>
+          {isOnline && (order.customerPhone || order.customerAddress) ? (
+            <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+              {order.customerPhone ? <p>Phone: {order.customerPhone}</p> : null}
+              {order.customerAddress ? <p className="mt-1 whitespace-pre-wrap">Address: {order.customerAddress}</p> : null}
+            </div>
+          ) : null}
+          {order.customerHandle ? (
+            <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+              Handle: {order.customerHandle}
+            </p>
+          ) : null}
+          <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+            <div className="flex items-center justify-between gap-2">
+              <span>Paid</span>
+              <span className="font-semibold text-slate-800">{formatMMK(order.paidAmount)}</span>
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <span>Balance</span>
+              <span className={`font-semibold ${order.balanceDue > 0 ? "text-amber-700" : "text-emerald-700"}`}>
+                {formatMMK(order.balanceDue)}
+              </span>
+            </div>
+            {order.documentType === "quotation" && order.quotationDeposit > 0 && order.paidAmount === 0 ? (
+              <div className="mt-1 flex items-center justify-between gap-2 border-t border-slate-200 pt-1">
+                <span>Deposit requested</span>
+                <span className="font-semibold text-amber-700">{formatMMK(order.quotationDeposit)}</span>
+              </div>
+            ) : null}
+          </div>
+          {order.payments.length > 0 ? (
+            <details className="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+              <summary className="cursor-pointer text-[11px] font-semibold text-slate-700">
+                Payment history ({order.payments.length})
+              </summary>
+              <div className="mt-2 space-y-1.5">
+                {order.payments.slice(0, 4).map((payment) => (
+                  <div key={payment.id} className="flex items-start justify-between gap-2 text-[10px] text-slate-500">
+                    <span className="min-w-0">
+                      <span className="font-medium text-slate-700">{payment.payment_type}</span>
+                      <span className="block truncate">{formatYangonDateTime(payment.recorded_at)}</span>
+                      {payment.note ? <span className="block truncate text-slate-400">{payment.note}</span> : null}
+                    </span>
+                    <span className="whitespace-nowrap font-semibold text-slate-700">{formatMMK(payment.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          ) : null}
+          {order.items.some((item) => item.needs3DPrinting) ? (
+            <p className="mt-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-[10px] leading-4 text-violet-700">
+              Slicer filename: {order.orderCode}_part.3mf
+            </p>
+          ) : null}
+          {order.actualCost > 0 ? (
+            <div className="mt-2 space-y-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+              <p className="flex justify-between gap-2 text-slate-500">
+                <span>Actual cost</span>
+                <span>{formatMMK(order.actualCost)}</span>
+              </p>
+              <p className="flex justify-between gap-2 font-semibold text-slate-700">
+                <span>Net profit</span>
+                <span>{formatMMK(order.netProfit)}</span>
+              </p>
+            </div>
+          ) : null}
+          {order.documentType === "quotation" ? (
+            <label className="mt-2 block text-[11px] font-semibold text-slate-700">
+              Quotation status
+              <select
+                value={order.quotationStatus ?? "quoted"}
+                onChange={(event) => void onSetQuotationStatus(order.id, event.target.value as QuotationStatus)}
+                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700"
+              >
+                <option value="draft">Draft</option>
+                <option value="quoted">Quoted</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="converted">Converted</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="expired">Expired</option>
+              </select>
+            </label>
+          ) : null}
+          <div className="mt-2 flex gap-2">
+            <a
+              href={`/api/admin/pos-voucher?orderId=${order.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <FileBox size={12} /> Voucher
+            </a>
+            <button
+              type="button"
+              onClick={() => onEdit(order)}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Pencil size={12} /> Edit
+            </button>
+            <button
+              type="button"
+              onClick={() => void onDelete(order)}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+            >
+              <Trash2 size={12} /> Delete
+            </button>
+          </div>
       <div className="mt-2 flex min-w-0 gap-2">
         <select
           aria-label={`${isOnline ? "Shipping" : "Print"} status for ${order.orderCode}`}
@@ -1266,6 +1288,8 @@ function OrderCard({
           {savingStatus ? "Saving..." : "Save"}
         </button>
       </div>
+        </>
+      ) : null}
     </article>
   );
 }
