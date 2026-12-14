@@ -38,17 +38,6 @@ import {
   Wallet,
 } from "lucide-react";
 
-const OrdersManager = dynamic(
-  () => import("@/components/admin/orders-manager").then((mod) => mod.OrdersManager),
-  {
-    loading: () => (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
-        Loading online orders...
-      </div>
-    ),
-  },
-);
-
 const PnlDashboard = dynamic(
   () => import("@/components/pos/pnl-dashboard").then((mod) => mod.PnlDashboard),
   {
@@ -60,7 +49,9 @@ const PnlDashboard = dynamic(
   },
 );
 
-type OrderStatus = "Queued" | "Printing" | "Completed";
+type OrderStatus = "Queued" | "Processing" | "Completed";
+type OrderRawStatus = "pending" | "printing" | "packed" | "shipped" | "completed";
+type OrderPaymentMethod = "pos" | "bank_transfer";
 type OrderSource = "tiktok" | "telegram" | "viber" | "messenger" | "walk_in" | "website";
 
 type OrderPayment = {
@@ -77,6 +68,8 @@ type OrderItem = {
   name: string;
   quantity: number;
   needs3DPrinting: boolean;
+  productId: string | null;
+  unitPrice: number;
 };
 
 type Order = {
@@ -92,6 +85,10 @@ type Order = {
   actualCost: number;
   netProfit: number;
   status: OrderStatus;
+  rawStatus: OrderRawStatus;
+  paymentMethod: OrderPaymentMethod;
+  createdAt: string;
+  paymentSlipUrl: string | null;
   source: OrderSource;
   customerHandle: string;
   customerPhone: string;
@@ -188,7 +185,6 @@ type CartLine = {
 
 type InventoryState = "loading" | "live" | "fallback";
 type PosView = "register" | "orders" | "inventory" | "history" | "pnl";
-type OrdersTab = "all" | "print" | "online" | "quotes";
 
 const POS_VIEWS = [
   { id: "register", label: "New Sale", mobileLabel: "Sale", icon: ShoppingCart },
@@ -216,7 +212,9 @@ const ORDER_SOURCES: { value: OrderSource; label: string }[] = [
 ];
 
 function getOrderSourceLabel(source: OrderSource) {
-  return source === "walk_in" ? "Walk-in" : source.charAt(0).toUpperCase() + source.slice(1);
+  if (source === "walk_in") return "Walk-in";
+  if (source === "website") return "Online store";
+  return source.charAt(0).toUpperCase() + source.slice(1);
 }
 
 function getYangonDate(value: Date) {
@@ -242,7 +240,7 @@ const statusStyles: Record<OrderStatus, { dot: string; badge: string }> = {
     dot: "bg-amber-500",
     badge: "bg-amber-50 text-amber-700 ring-amber-200",
   },
-  Printing: {
+  Processing: {
     dot: "bg-sky-500",
     badge: "bg-sky-50 text-sky-700 ring-sky-200",
   },
@@ -250,6 +248,14 @@ const statusStyles: Record<OrderStatus, { dot: string; badge: string }> = {
     dot: "bg-emerald-500",
     badge: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   },
+};
+
+const rawStatusMeta: Record<OrderRawStatus, { label: string; dot: string; badge: string }> = {
+  pending: { label: "New", dot: "bg-amber-500", badge: "bg-amber-50 text-amber-700 ring-amber-200" },
+  printing: { label: "Printing", dot: "bg-sky-500", badge: "bg-sky-50 text-sky-700 ring-sky-200" },
+  packed: { label: "Packed", dot: "bg-violet-500", badge: "bg-violet-50 text-violet-700 ring-violet-200" },
+  shipped: { label: "Shipped", dot: "bg-indigo-500", badge: "bg-indigo-50 text-indigo-700 ring-indigo-200" },
+  completed: { label: "Completed", dot: "bg-emerald-500", badge: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
 };
 
 function formatMMK(amount: number, maximumFractionDigits = 0) {
@@ -343,23 +349,27 @@ function numericValue(value: unknown) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function parseOrderBoard(value: unknown): Order[] {
+function parseOrders(value: unknown): Order[] {
   if (!Array.isArray(value)) throw new Error("The order board returned an unexpected response.");
 
-  return value.map((entry) => {
+  return value.flatMap((entry): Order[] => {
     if (typeof entry !== "object" || entry === null) {
       throw new Error("The order board returned an invalid order.");
     }
 
     const order = entry as Record<string, unknown>;
-    const status =
-      order.status === "pending"
-        ? "Queued"
-        : order.status === "printing"
-          ? "Printing"
-          : order.status === "completed" || order.status === "shipped"
-            ? "Completed"
-            : null;
+    const rawStatus = order.status;
+    if (
+      rawStatus !== "pending" &&
+      rawStatus !== "printing" &&
+      rawStatus !== "packed" &&
+      rawStatus !== "shipped" &&
+      rawStatus !== "completed"
+    ) {
+      return [];
+    }
+    const status: OrderStatus =
+      rawStatus === "pending" ? "Queued" : rawStatus === "printing" || rawStatus === "packed" ? "Processing" : "Completed";
     const total = numericValue(order.total);
     const paidAmount = numericValue(order.paid_amount);
     const balanceDue = numericValue(order.balance_due);
@@ -373,20 +383,23 @@ function parseOrderBoard(value: unknown): Order[] {
         ? "website"
         : "walk_in";
     const items = Array.isArray(order.order_items) ? order.order_items : [];
+    const paymentRows = Array.isArray(order.payments)
+      ? order.payments
+      : Array.isArray(order.order_payments)
+        ? order.order_payments
+        : [];
 
     if (
       typeof order.id !== "string" ||
       typeof order.order_number !== "string" ||
       typeof order.order_code !== "string" ||
       typeof order.customer_name !== "string" ||
+      typeof order.created_at !== "string" ||
       total === null ||
       paidAmount === null ||
       balanceDue === null ||
-      actualCost === null ||
-      netProfit === null ||
       subtotal === null ||
-      discountAmount === null ||
-      status === null
+      discountAmount === null
     ) {
       throw new Error("The order board returned an invalid order.");
     }
@@ -401,46 +414,50 @@ function parseOrderBoard(value: unknown): Order[] {
         name: item.name,
         quantity,
         needs3DPrinting: "needs_3d_printing" in item && item.needs_3d_printing === true,
+        productId: "product_id" in item && typeof item.product_id === "string" ? item.product_id : null,
+        unitPrice: "unit_price" in item ? numericValue(item.unit_price) ?? 0 : 0,
       }];
     });
     const fileName = parsedItems
       .map((item) => (item.quantity > 1 ? `${item.name} × ${item.quantity}` : item.name))
       .join(", ");
 
-    const payments = Array.isArray(order.payments)
-      ? order.payments.flatMap((payment) => {
-          if (typeof payment !== "object" || payment === null) return [];
-          const p = payment as Record<string, unknown>;
-          const amount = numericValue(p.amount);
-          if (
-            typeof p.id !== "string" ||
-            amount === null ||
-            typeof p.payment_type !== "string" ||
-            typeof p.recorded_at !== "string"
-          ) return [];
-          return [{
-            id: p.id,
-            amount,
-            payment_type: p.payment_type,
-            note: typeof p.note === "string" ? p.note : "",
-            recorded_at: p.recorded_at,
-          }];
-        })
-      : [];
+    const payments = paymentRows.flatMap((payment) => {
+      if (typeof payment !== "object" || payment === null) return [];
+      const p = payment as Record<string, unknown>;
+      const amount = numericValue(p.amount);
+      if (
+        typeof p.id !== "string" ||
+        amount === null ||
+        typeof p.payment_type !== "string" ||
+        typeof p.recorded_at !== "string"
+      ) return [];
+      return [{
+        id: p.id,
+        amount,
+        payment_type: p.payment_type,
+        note: typeof p.note === "string" ? p.note : "",
+        recorded_at: p.recorded_at,
+      }];
+    });
 
-    return {
+    return [{
       id: order.id,
       orderNumber: order.order_number,
       orderCode: order.order_code,
       customer: order.customer_name || "Walk-in customer",
-      fileName: fileName || "Custom print",
+      fileName: fileName || "Order",
       items: parsedItems,
       price: total,
       paidAmount,
       balanceDue,
-      actualCost,
-      netProfit,
+      actualCost: actualCost ?? 0,
+      netProfit: netProfit ?? 0,
       status,
+      rawStatus,
+      paymentMethod: order.payment_method === "bank_transfer" ? "bank_transfer" : "pos",
+      createdAt: order.created_at,
+      paymentSlipUrl: typeof order.payment_slip_url === "string" ? order.payment_slip_url : null,
       source,
       customerHandle: typeof order.customer_handle === "string" ? order.customer_handle : "",
       customerPhone: typeof order.customer_phone === "string" ? order.customer_phone : "",
@@ -463,7 +480,7 @@ function parseOrderBoard(value: unknown): Order[] {
           ? order.payment_status
           : "pending",
       payments,
-    };
+    }];
   });
 }
 
@@ -892,28 +909,65 @@ function OrderCard({
   onSetQuotationStatus,
   onEdit,
   onDelete,
+  onVerifyPayment,
+  onRejectPayment,
+  onOpenSlip,
 }: {
   order: Order;
   onAdvanceStatus: (orderId: string) => Promise<void>;
-  onSaveStatus: (orderId: string, status: OrderStatus) => Promise<boolean>;
+  onSaveStatus: (orderId: string, status: OrderRawStatus) => Promise<boolean>;
   onArchive: (orderId: string) => void;
   onCollectBalance: (orderId: string) => void;
   onSetQuotationStatus: (orderId: string, status: QuotationStatus) => Promise<void>;
   onEdit: (order: Order) => void;
   onDelete: (order: Order) => Promise<void>;
+  onVerifyPayment: (order: Order) => Promise<void>;
+  onRejectPayment: (order: Order) => Promise<void>;
+  onOpenSlip: (order: Order) => Promise<void>;
 }) {
-  const style = statusStyles[order.status];
+  const rawStyle = rawStatusMeta[order.rawStatus];
+  const isOnline = order.paymentMethod === "bank_transfer";
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [statusDraft, setStatusDraft] = useState({
     orderId: order.id,
-    baseStatus: order.status,
-    status: order.status,
+    baseStatus: order.rawStatus,
+    status: order.rawStatus,
   });
   const [savingStatus, setSavingStatus] = useState(false);
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
   const draftStatus =
-    statusDraft.orderId === order.id && statusDraft.baseStatus === order.status
+    statusDraft.orderId === order.id && statusDraft.baseStatus === order.rawStatus
       ? statusDraft.status
-      : order.status;
+      : order.rawStatus;
+  const needsPrinting = order.items.some((item) => item.needs3DPrinting);
+  const advanceLabel = isOnline
+    ? order.rawStatus === "pending" || order.rawStatus === "printing"
+      ? "Mark Packed"
+      : order.rawStatus === "packed"
+        ? "Mark Shipped"
+        : order.rawStatus === "shipped"
+          ? "Mark Completed"
+          : null
+    : order.rawStatus === "pending"
+      ? needsPrinting
+        ? "Start Printing"
+        : "Mark Completed"
+      : order.rawStatus === "printing"
+        ? "Mark Completed"
+        : null;
+
+  async function runPaymentAction(action: (order: Order) => Promise<void>) {
+    setPaymentBusy(true);
+    setPaymentError("");
+    try {
+      await action(order);
+    } catch (error) {
+      setPaymentError(error instanceof Error ? error.message : "Payment action failed.");
+    } finally {
+      setPaymentBusy(false);
+    }
+  }
 
   async function copyOrderCode() {
     try {
@@ -927,10 +981,10 @@ function OrderCard({
   return (
     <article className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
-        <span className="font-mono text-[11px] font-medium text-slate-400">{order.orderNumber}</span>
-        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${style.badge}`}>
-          <span className={`size-1.5 rounded-full ${style.dot}`} />
-          {order.status}
+        <span className="min-w-0 truncate font-mono text-[11px] font-medium text-slate-400" title={order.orderNumber}>{order.orderNumber}</span>
+        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${rawStyle.badge}`}>
+          <span className={`size-1.5 rounded-full ${rawStyle.dot}`} />
+          {rawStyle.label}
         </span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -971,9 +1025,14 @@ function OrderCard({
       ) : null}
       <div className="mt-4">
         <h3 className="truncate text-sm font-semibold text-slate-900">{order.customer}</h3>
+        {isOnline && (order.customerPhone || order.customerAddress) ? (
+          <p className="mt-0.5 truncate text-[11px] text-slate-500" title={order.customerAddress}>
+            {[order.customerPhone, order.customerAddress].filter(Boolean).join(" · ")}
+          </p>
+        ) : null}
         {order.items.length > 0 ? (
           <ul className="mt-2 space-y-1">
-            {order.items.map((item, index) => (
+            {order.items.slice(0, 3).map((item, index) => (
               <li key={`${order.id}-${item.name}-${index}`} className="flex items-start justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
                 <span className="min-w-0 truncate text-xs text-slate-700">
                   {item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ""}
@@ -983,6 +1042,11 @@ function OrderCard({
                 </span>
               </li>
             ))}
+            {order.items.length > 3 ? (
+              <li className="px-2.5 text-[10px] font-semibold text-slate-500">
+                +{order.items.length - 3} more items
+              </li>
+            ) : null}
           </ul>
         ) : (
           <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-slate-500">
@@ -1028,7 +1092,52 @@ function OrderCard({
           </div>
         </details>
       ) : null}
-      {order.balanceDue > 0 ? (
+      {isOnline ? (
+        order.paymentStatus === "pending" || order.paymentStatus === "rejected" ? (
+          <div className={`mt-2 rounded-lg border p-2.5 ${order.paymentStatus === "rejected" ? "border-rose-200 bg-rose-50" : "border-amber-200 bg-amber-50"}`}>
+            <p className={`text-[11px] font-semibold ${order.paymentStatus === "rejected" ? "text-rose-800" : "text-amber-900"}`}>
+              {order.paymentStatus === "rejected" ? "Payment rejected" : "Payment awaiting verification"}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {order.paymentSlipUrl ? (
+                <button
+                  type="button"
+                  disabled={paymentBusy}
+                  onClick={() => void runPaymentAction(onOpenSlip)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 disabled:opacity-50"
+                >
+                  View slip
+                </button>
+              ) : null}
+              {order.paymentStatus === "pending" ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={paymentBusy}
+                    onClick={() => void runPaymentAction(onVerifyPayment)}
+                    className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {paymentBusy ? "Working..." : "Verify payment"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={paymentBusy}
+                    onClick={() => void runPaymentAction(onRejectPayment)}
+                    className="rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 disabled:opacity-50"
+                  >
+                    Reject
+                  </button>
+                </>
+              ) : null}
+            </div>
+            {paymentError ? <p role="alert" className="mt-1.5 text-[10px] font-medium text-rose-700">{paymentError}</p> : null}
+          </div>
+        ) : (
+          <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+            Fully paid
+          </p>
+        )
+      ) : order.balanceDue > 0 ? (
         <div className="mt-2 flex items-center justify-between gap-2">
           <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
             Balance: {formatMMK(order.balanceDue)}
@@ -1099,16 +1208,16 @@ function OrderCard({
           <Trash2 size={12} /> Delete
         </button>
       </div>
-      {order.status !== "Completed" ? (
+      {advanceLabel ? (
         <button
           type="button"
           onClick={() => void onAdvanceStatus(order.id)}
           className="mt-3 w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-700"
         >
-          {order.status === "Queued" ? "Start Printing" : "Mark Completed"}
+          {advanceLabel}
         </button>
       ) : null}
-      {order.documentType === "quotation" || order.status === "Completed" ? (
+      {!isOnline && (order.documentType === "quotation" || order.status === "Completed") ? (
         <button
           type="button"
           onClick={() => onArchive(order.id)}
@@ -1119,22 +1228,24 @@ function OrderCard({
       ) : null}
       <div className="mt-2 flex min-w-0 gap-2">
         <select
-          aria-label={`Set status for ${order.orderCode}`}
+          aria-label={`${isOnline ? "Shipping" : "Print"} status for ${order.orderCode}`}
           value={draftStatus}
           onChange={(event) => setStatusDraft({
             orderId: order.id,
-            baseStatus: order.status,
-            status: event.target.value as OrderStatus,
+            baseStatus: order.rawStatus,
+            status: event.target.value as OrderRawStatus,
           })}
           className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700"
         >
-          <option value="Queued">Queued</option>
-          <option value="Printing">Printing</option>
-          <option value="Completed">Completed</option>
+          <option value="pending">{isOnline ? "New" : "Queued"}</option>
+          <option value="printing">Printing</option>
+          {isOnline ? <option value="packed">Packed</option> : null}
+          {isOnline ? <option value="shipped">Shipped</option> : null}
+          <option value="completed">Completed</option>
         </select>
         <button
           type="button"
-          disabled={savingStatus || draftStatus === order.status}
+          disabled={savingStatus || draftStatus === order.rawStatus}
           onClick={async () => {
             setSavingStatus(true);
             try {
@@ -1168,6 +1279,9 @@ function OrderBoard({
   onSetQuotationStatus,
   onEdit,
   onDelete,
+  onVerifyPayment,
+  onRejectPayment,
+  onOpenSlip,
   loading,
   eyebrow = "Live workflow",
   title = "Order board",
@@ -1175,12 +1289,15 @@ function OrderBoard({
 }: {
   orders: Order[];
   onAdvanceStatus: (orderId: string) => Promise<void>;
-  onSaveStatus: (orderId: string, status: OrderStatus) => Promise<boolean>;
+  onSaveStatus: (orderId: string, status: OrderRawStatus) => Promise<boolean>;
   onArchive: (orderId: string) => void;
   onCollectBalance: (orderId: string) => void;
   onSetQuotationStatus: (orderId: string, status: QuotationStatus) => Promise<void>;
   onEdit: (order: Order) => void;
   onDelete: (order: Order) => Promise<void>;
+  onVerifyPayment: (order: Order) => Promise<void>;
+  onRejectPayment: (order: Order) => Promise<void>;
+  onOpenSlip: (order: Order) => Promise<void>;
   loading: boolean;
   eyebrow?: string;
   title?: string;
@@ -1188,12 +1305,62 @@ function OrderBoard({
 }) {
   const columns: { title: OrderStatus; icon: React.ReactNode }[] = [
     { title: "Queued", icon: <ArrowDownRight size={15} /> },
-    { title: "Printing", icon: <Printer size={15} /> },
+    { title: "Processing", icon: <Printer size={15} /> },
     { title: "Completed", icon: <Check size={15} /> },
+  ];
+  type OrderFilter =
+    | "all"
+    | "attention"
+    | "online"
+    | "pos"
+    | "custom"
+    | "ready"
+    | "quotations"
+    | "completed";
+  const [orderFilter, setOrderFilter] = useState<OrderFilter>("all");
+
+  const filteredOrders = orders.filter((order) => {
+    if (orderFilter === "attention") {
+      return (
+        order.status !== "Completed" &&
+        (
+          order.paymentStatus === "pending" ||
+          order.paymentStatus === "rejected" ||
+          order.balanceDue > 0 ||
+          order.documentType === "quotation"
+        )
+      );
+    }
+    if (orderFilter === "online") return order.paymentMethod === "bank_transfer";
+    if (orderFilter === "pos") return order.paymentMethod === "pos";
+    if (orderFilter === "custom") return order.items.some((item) => item.needs3DPrinting);
+    if (orderFilter === "ready") return order.items.length > 0 && order.items.every((item) => !item.needs3DPrinting);
+    if (orderFilter === "quotations") return order.documentType === "quotation";
+    if (orderFilter === "completed") return order.status === "Completed";
+    return true;
+  });
+
+  const filterOptions: { id: OrderFilter; label: string; count: number }[] = [
+    { id: "all", label: "All", count: orders.length },
+    { id: "attention", label: "Needs attention", count: orders.filter((order) =>
+      order.status !== "Completed" &&
+      (
+        order.paymentStatus === "pending" ||
+        order.paymentStatus === "rejected" ||
+        order.balanceDue > 0 ||
+        order.documentType === "quotation"
+      ),
+    ).length },
+    { id: "online", label: "Online", count: orders.filter((order) => order.paymentMethod === "bank_transfer").length },
+    { id: "pos", label: "POS", count: orders.filter((order) => order.paymentMethod === "pos").length },
+    { id: "custom", label: "Custom prints", count: orders.filter((order) => order.items.some((item) => item.needs3DPrinting)).length },
+    { id: "ready", label: "Ready-made", count: orders.filter((order) => order.items.length > 0 && order.items.every((item) => !item.needs3DPrinting)).length },
+    { id: "quotations", label: "Quotations", count: orders.filter((order) => order.documentType === "quotation").length },
+    { id: "completed", label: "Completed", count: orders.filter((order) => order.status === "Completed").length },
   ];
 
   return (
-    <section className="mt-8 print:hidden">
+    <section className="mt-5 print:hidden">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <SectionHeading
           eyebrow={eyebrow}
@@ -1202,23 +1369,45 @@ function OrderBoard({
         />
         <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm">
           <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
-          {orders.filter((order) => order.status !== "Completed").length} active orders
+          {filteredOrders.filter((order) => order.status !== "Completed").length} active in view
           <ArrowUpRight size={13} className="text-slate-400" />
         </span>
       </div>
 
+      <div className="mb-4 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Filter orders">
+        {filterOptions.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            role="tab"
+            aria-selected={orderFilter === option.id}
+            onClick={() => setOrderFilter(option.id)}
+            className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition ${
+              orderFilter === option.id
+                ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+            }`}
+          >
+            {option.label}
+            <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${orderFilter === option.id ? "bg-white/15 text-white" : "bg-slate-100 text-slate-500"}`}>
+              {option.count}
+            </span>
+          </button>
+        ))}
+      </div>
+
       <div className="grid items-start gap-4 md:grid-cols-3">
         {columns.map(({ title, icon }) => {
-          const columnOrders = orders.filter((order) => order.status === title);
+          const columnOrders = filteredOrders.filter((order) => order.status === title);
           const status = statusStyles[title];
 
           return (
             <section
               key={title}
               aria-label={`${title} orders`}
-              className="min-w-0 rounded-2xl border border-slate-200/80 bg-slate-100/70 p-3.5 sm:p-4"
+              className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-100/70"
             >
-              <header className="mb-3 flex items-center justify-between px-0.5">
+              <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200/70 bg-slate-100/95 px-3.5 py-3 backdrop-blur sm:px-4">
                 <div className="flex items-center gap-2">
                   <span className={`grid size-7 place-items-center rounded-lg bg-white shadow-sm ${status.badge.split(" ")[1]}`}>
                     {icon}
@@ -1229,7 +1418,7 @@ function OrderBoard({
                   {columnOrders.length}
                 </span>
               </header>
-              <div className="space-y-3">
+              <div className="max-h-[55vh] space-y-3 overflow-y-auto p-3.5 sm:max-h-[calc(100vh-18.5rem)] sm:p-4">
                 {loading ? (
                   <p className="rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-400">
                     Loading orders...
@@ -1246,6 +1435,9 @@ function OrderBoard({
                       onSetQuotationStatus={onSetQuotationStatus}
                       onEdit={onEdit}
                       onDelete={onDelete}
+                      onVerifyPayment={onVerifyPayment}
+                      onRejectPayment={onRejectPayment}
+                      onOpenSlip={onOpenSlip}
                     />
                   ))
                 ) : (
@@ -1310,7 +1502,6 @@ export function POSWorkspace() {
   const [hours, setHours] = useState("6");
   const [minutes, setMinutes] = useState("0");
   const [activeView, setActiveView] = useState<PosView>("register");
-  const [ordersTab, setOrdersTab] = useState<OrdersTab>("all");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [addTab, setAddTab] = useState<"custom" | "products" | "manual">("products");
   const [products, setProducts] = useState<Product[]>([]);
@@ -1361,8 +1552,6 @@ export function POSWorkspace() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState("");
-  const [onlineOrderCount, setOnlineOrderCount] = useState(0);
-  const [onlineOrderActionCount, setOnlineOrderActionCount] = useState(0);
   const [newOrderNotice, setNewOrderNotice] = useState("");
   const [unlinkedPrints, setUnlinkedPrints] = useState<UnlinkedPrintRun[]>([]);
   const [printHistory, setPrintHistory] = useState<PrintRunHistoryItem[]>([]);
@@ -1442,13 +1631,6 @@ export function POSWorkspace() {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [cart.length]);
 
-  const updateOnlineOrderCount = useCallback((count: number) => {
-    setOnlineOrderCount(count);
-  }, []);
-  const updateOnlineOrderActionCount = useCallback((count: number) => {
-    setOnlineOrderActionCount(count);
-  }, []);
-
   const refreshOrderBoard = useCallback(async () => {
     if (!supabase) {
       setOrdersError("Supabase is not configured. The order board is unavailable.");
@@ -1458,11 +1640,19 @@ export function POSWorkspace() {
 
     setOrdersLoading(true);
     try {
-      const { data, error } = await supabase.rpc("get_pos_order_board");
+      const { data, error } = await supabase
+        .from("orders")
+        .select(
+          "id,order_number,order_code,customer_name,customer_phone,customer_address,customer_handle,order_source,payment_method,status,payment_status,document_type,quotation_status,quotation_deposit,subtotal,discount_amount,total,paid_amount,balance_due,extra_cost,actual_cost,net_profit,created_at,payment_slip_url,order_items(name,quantity,product_id,unit_price,needs_3d_printing),order_payments(id,amount,payment_type,note,recorded_at)",
+        )
+        .is("pos_archived_at", null)
+        .in("status", ["pending", "printing", "packed", "shipped", "completed"])
+        .order("created_at", { ascending: false })
+        .limit(200);
       if (error) {
         setOrdersError(getOrderWorkflowError(error, "Unable to load the order board."));
       } else {
-        setOrders(parseOrderBoard(data));
+        setOrders(parseOrders(data));
         setOrdersError("");
       }
     } catch (error) {
@@ -2158,38 +2348,37 @@ export function POSWorkspace() {
 
   async function advanceOrderStatus(orderId: string) {
     const order = orders.find((item) => item.id === orderId);
-    if (!order || order.status === "Completed") return;
-    const nextStatus: OrderStatus = order.status === "Queued" ? "Printing" : "Completed";
-    if (!supabase) {
-      setOrdersError("Supabase is not configured. The order status could not be updated.");
-      return;
-    }
-    try {
-      const { error } = await supabase.rpc("advance_pos_order_status", {
-        p_order_id: orderId,
-        p_status: nextStatus === "Printing" ? "printing" : "completed",
-      });
-      if (error) {
-        setOrdersError(getOrderWorkflowError(error, "Unable to update the order status."));
-        return;
-      }
-      await refreshOrderBoard();
-    } catch (error) {
-      setOrdersError(getOrderWorkflowError(error, "Unable to update the order status."));
-    }
+    if (!order) return;
+    const needsPrinting = order.items.some((item) => item.needs3DPrinting);
+    const nextStatus: OrderRawStatus | null =
+      order.paymentMethod === "bank_transfer"
+        ? order.rawStatus === "pending" || order.rawStatus === "printing"
+          ? "packed"
+          : order.rawStatus === "packed"
+            ? "shipped"
+            : order.rawStatus === "shipped"
+              ? "completed"
+              : null
+        : order.rawStatus === "pending"
+          ? needsPrinting
+            ? "printing"
+            : "completed"
+          : order.rawStatus === "printing"
+            ? "completed"
+            : null;
+    if (!nextStatus) return;
+    await setOrderStatus(orderId, nextStatus);
   }
 
-  async function setOrderStatus(orderId: string, status: OrderStatus) {
+  async function setOrderStatus(orderId: string, status: OrderRawStatus) {
     if (!supabase) {
       setOrdersError("Supabase is not configured. The order status could not be updated.");
       return false;
     }
-    const databaseStatus =
-      status === "Queued" ? "pending" : status.toLowerCase();
     try {
       const { error } = await supabase.rpc("set_order_status_admin", {
         p_order_id: orderId,
-        p_status: databaseStatus,
+        p_status: status,
       });
       if (error) {
         setOrdersError(getOrderWorkflowError(error, "Unable to update the order status."));
@@ -2201,6 +2390,59 @@ export function POSWorkspace() {
       setOrdersError(getOrderWorkflowError(error, "Unable to update the order status."));
       return false;
     }
+  }
+
+  async function authenticateAdminRequest() {
+    if (!supabase) throw new Error("Supabase is not configured.");
+    const {
+      data: { session },
+      error,
+    } = await supabase.auth.getSession();
+    if (error) throw error;
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+    return headers;
+  }
+
+  async function verifyOnlinePayment(order: Order) {
+    const productItems = order.items.flatMap((item) =>
+      item.productId ? [{ id: item.productId, quantity: item.quantity }] : [],
+    );
+    if (productItems.length === 0) throw new Error("This online order has no stock items to verify.");
+    const headers = await authenticateAdminRequest();
+    const response = await fetch("/api/admin/products/complete", {
+      method: "POST",
+      credentials: "include",
+      headers,
+      body: JSON.stringify({ orderId: order.id, items: productItems }),
+    });
+    const result = (await response.json()) as { error?: string };
+    if (!response.ok) throw new Error(result.error || "Unable to verify payment and deduct stock.");
+    await refreshOrderBoard();
+  }
+
+  async function rejectOnlinePayment(order: Order) {
+    if (!supabase) throw new Error("Supabase is not configured.");
+    const { error } = await supabase
+      .from("orders")
+      .update({ payment_status: "rejected" })
+      .eq("id", order.id);
+    if (error) throw new Error(error.message);
+    await refreshOrderBoard();
+  }
+
+  async function openPaymentSlip(order: Order) {
+    if (!order.paymentSlipUrl) return;
+    const response = await fetch("/api/admin/payment-slips", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: order.paymentSlipUrl }),
+    });
+    const result = (await response.json()) as { url?: string; error?: string };
+    if (!response.ok || typeof result.url !== "string") {
+      throw new Error(result.error || "Unable to open payment slip.");
+    }
+    window.open(result.url, "_blank", "noopener,noreferrer");
   }
 
   async function archiveOrder(orderId: string) {
@@ -2585,14 +2827,6 @@ export function POSWorkspace() {
 
   const activeViewTitle = POS_VIEWS.find((view) => view.id === activeView)?.label ?? "New Sale";
   const activeQueueCount = orders.filter((order) => order.status !== "Completed").length;
-  const quotationOrders = orders.filter((order) => order.documentType === "quotation");
-  const totalOrderCount = orders.length + onlineOrderCount;
-  const orderTabs: { id: OrdersTab; label: string; count: number }[] = [
-    { id: "all", label: "All orders", count: totalOrderCount },
-    { id: "print", label: "Print board", count: orders.length },
-    { id: "online", label: "Online store", count: onlineOrderCount },
-    { id: "quotes", label: "Quotations", count: quotationOrders.length },
-  ];
 
   function switchPosView(nextView: PosView) {
     if (
@@ -2632,7 +2866,7 @@ export function POSWorkspace() {
                 const badge = view.id === "register"
                   ? cart.reduce((count, item) => count + item.quantity, 0)
                   : view.id === "orders"
-                    ? activeQueueCount + onlineOrderActionCount
+                    ? activeQueueCount
                     : view.id === "inventory"
                       ? products.length
                       : 0;
@@ -3206,7 +3440,6 @@ export function POSWorkspace() {
                       <button
                         type="button"
                         onClick={() => {
-                          setOrdersTab("print");
                           switchPosView("orders");
                         }}
                         className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 sm:col-span-2"
@@ -3250,161 +3483,113 @@ export function POSWorkspace() {
               <SectionHeading
                 eyebrow="Order hub"
                 title="Orders"
-                description="Every order from every channel — walk-in, print, quotation, and online store — lives in one place."
+                description="Every order from every channel lives on one board. Payment verification and shipping status stay on each card as options."
               />
-              <div
-                role="tablist"
-                aria-label="Order views"
-                className="mt-4 grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-slate-50 p-1.5 sm:grid-cols-4"
-              >
-                {orderTabs.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={ordersTab === tab.id}
-                    onClick={() => setOrdersTab(tab.id)}
-                    className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
-                      ordersTab === tab.id
-                        ? "bg-slate-900 text-white shadow-sm"
-                        : "text-slate-600 hover:bg-white hover:text-slate-900"
-                    }`}
-                  >
-                    {tab.label}
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                        ordersTab === tab.id
-                          ? "bg-white/15 text-white"
-                          : "bg-slate-200 text-slate-600"
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                ))}
+              <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold">
+                <span className="rounded-full bg-slate-100 px-3 py-1.5 text-slate-700">{orders.length} total orders</span>
+                <span className="rounded-full bg-amber-50 px-3 py-1.5 text-amber-800">{activeQueueCount} active</span>
+                <span className="rounded-full bg-sky-50 px-3 py-1.5 text-sky-700">
+                  {orders.filter((order) => order.paymentMethod === "bank_transfer").length} online
+                </span>
+                <span className="rounded-full bg-rose-50 px-3 py-1.5 text-rose-700">
+                  {orders.filter((order) => order.paymentStatus === "pending" || order.paymentStatus === "rejected").length} payment pending
+                </span>
               </div>
             </section>
 
-            {ordersTab !== "online" ? (
-              <>
-                {ordersError ? (
-                  <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
-                    Orders board: {ordersError}
-                  </p>
-                ) : null}
-                <OrderBoard
-                  orders={ordersTab === "quotes" ? quotationOrders : orders}
-                  onAdvanceStatus={advanceOrderStatus}
-                  onSaveStatus={setOrderStatus}
-                  onArchive={archiveOrder}
-                  onCollectBalance={collectOrderBalance}
-                  onSetQuotationStatus={setQuotationStatus}
-                  onEdit={openOrderEdit}
-                  onDelete={deleteOrder}
-                  loading={ordersLoading}
-                  eyebrow={ordersTab === "quotes" ? "Quotation pipeline" : "Live workflow"}
-                  title={
-                    ordersTab === "quotes"
-                      ? "Quotations"
-                      : ordersTab === "print"
-                        ? "Print board"
-                        : "Order board"
-                  }
-                  description={
-                    ordersTab === "quotes"
-                      ? "Quotations and their production status. Record payments to confirm or convert them."
-                      : "Keep track of every walk-in, print, and quotation order from queue to pickup."
-                  }
-                />
-              </>
+            {ordersError ? (
+              <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
+                Orders board: {ordersError}
+              </p>
             ) : null}
+            <OrderBoard
+              orders={orders}
+              onAdvanceStatus={advanceOrderStatus}
+              onSaveStatus={setOrderStatus}
+              onArchive={archiveOrder}
+              onCollectBalance={collectOrderBalance}
+              onSetQuotationStatus={setQuotationStatus}
+              onEdit={openOrderEdit}
+              onDelete={deleteOrder}
+              onVerifyPayment={verifyOnlinePayment}
+              onRejectPayment={rejectOnlinePayment}
+              onOpenSlip={openPaymentSlip}
+              loading={ordersLoading}
+              eyebrow="Live workflow"
+              title="All orders"
+              description="Walk-in, print, quotation and online store orders — payment and shipping stay optional per card."
+            />
 
-            {ordersTab === "all" || ordersTab === "online" ? (
-              <section>
-                <div className="mb-4">
-                  <SectionHeading
-                    eyebrow="Storefront"
-                    title="Online store orders"
-                    description="Ready-made checkout orders from yein.store with payment verification and fulfillment status."
-                  />
-                </div>
-                <OrdersManager
-                  onCountChange={updateOnlineOrderCount}
-                  onActionCountChange={updateOnlineOrderActionCount}
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <SectionHeading
+                  eyebrow="Production attention"
+                  title="Print jobs needing a match"
+                  description="Unlinked Bambuddy runs can stay here until matched to an order or marked internal."
                 />
-              </section>
-            ) : null}
-
-            {ordersTab === "all" || ordersTab === "print" ? (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <SectionHeading
-                    eyebrow="Studio sync"
-                    title="Unlinked prints"
-                    description="Match incoming Bambuddy runs to a POS order, or mark test and internal jobs."
-                  />
-                  <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
-                    {unlinkedPrints.length} unlinked
-                  </span>
-                </div>
-                {syncError ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{syncError}</p> : null}
-                {unlinkedPrints.length === 0 ? (
-                  <p className="mt-4 rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500">
-                    No unlinked print runs.
-                  </p>
-                ) : (
-                  <div className="mt-4 space-y-3">
-                    {unlinkedPrints.map((run) => (
-                      <article key={run.id} className="grid gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-slate-900">{run.filename}</p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {run.status} · {run.actual_grams}g · {run.duration_sec}s · cost {formatMMK(run.filament_cost + run.power_wear_cost)}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <select
-                            aria-label={`Order to link ${run.filename}`}
-                            value={linkTargets[run.id] ?? ""}
-                            onChange={(event) => setLinkTargets((current) => ({ ...current, [run.id]: event.target.value }))}
-                            className="h-10 min-w-48 rounded-lg border border-slate-200 bg-white px-3 text-xs"
-                          >
-                            <option value="">Select POS order</option>
-                            {orders.map((order) => (
+                <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                  {unlinkedPrints.length} unlinked
+                </span>
+              </div>
+              {syncError ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{syncError}</p> : null}
+              {unlinkedPrints.length === 0 ? (
+                <p className="mt-4 rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500">
+                  No unlinked print runs.
+                </p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {unlinkedPrints.map((run) => (
+                    <article key={run.id} className="grid gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900">{run.filename}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {run.status} · {run.actual_grams}g · {run.duration_sec}s · cost {formatMMK(run.filament_cost + run.power_wear_cost)}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <select
+                          aria-label={`Order to link ${run.filename}`}
+                          value={linkTargets[run.id] ?? ""}
+                          onChange={(event) => setLinkTargets((current) => ({ ...current, [run.id]: event.target.value }))}
+                          className="h-10 min-w-48 rounded-lg border border-slate-200 bg-white px-3 text-xs"
+                        >
+                          <option value="">Select POS order</option>
+                          {orders
+                            .filter((order) => order.items.some((item) => item.needs3DPrinting))
+                            .map((order) => (
                               <option key={order.id} value={order.id}>{order.orderCode} · {order.customer}</option>
                             ))}
-                          </select>
-                          <button
-                            type="button"
-                            disabled={syncBusyId === run.id || !linkTargets[run.id]}
-                            onClick={() => void updateUnlinkedRun(run.id, { order_id: linkTargets[run.id] })}
-                            className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                          >
-                            Link to order
-                          </button>
-                          <button
-                            type="button"
-                            disabled={syncBusyId === run.id}
-                            onClick={() => void updateUnlinkedRun(run.id, { is_internal: true })}
-                            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
-                          >
-                            Mark internal
-                          </button>
-                          <button
-                            type="button"
-                            disabled={syncBusyId === run.id}
-                            onClick={() => void deletePrintRun(run)}
-                            className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </section>
-            ) : null}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={syncBusyId === run.id || !linkTargets[run.id]}
+                          onClick={() => void updateUnlinkedRun(run.id, { order_id: linkTargets[run.id] })}
+                          className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                        >
+                          Link to order
+                        </button>
+                        <button
+                          type="button"
+                          disabled={syncBusyId === run.id}
+                          onClick={() => void updateUnlinkedRun(run.id, { is_internal: true })}
+                          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
+                        >
+                          Mark internal
+                        </button>
+                        <button
+                          type="button"
+                          disabled={syncBusyId === run.id}
+                          onClick={() => void deletePrintRun(run)}
+                          className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
           </div>
         ) : activeView === "inventory" ? (
           <>
@@ -3990,7 +4175,7 @@ export function POSWorkspace() {
               const badge = view.id === "register"
                 ? cart.reduce((count, item) => count + item.quantity, 0)
                 : view.id === "orders"
-                  ? activeQueueCount + onlineOrderActionCount
+                  ? activeQueueCount
                   : view.id === "inventory"
                     ? products.length
                     : 0;
