@@ -62,7 +62,11 @@ sidecar also reads each printer's `current_archive_id` from
 `GET /api/v1/printers/{id}/status` and fetches that archive to sync the
 in-progress print as `printing`; it is updated in place when the print finishes.
 Bambuddy archive items are mapped from `print_name`,
-`filament_used_grams`, `duration_seconds`, `cost`, and the `aborted` status is
+`filament_used_grams`, `duration_seconds`, and `cost` (filament only), with the
+separate `energy_cost` and `wear_cost` fields forwarded when Bambuddy measured
+them. A running print has no logged duration or energy yet, so its duration is
+Bambuddy's slicer estimate (`print_time_seconds`) and the webapp estimates its
+electricity/wear cost until the run completes. The `aborted` status is
 treated as cancelled. If the selected Bambuddy build exposes a different printer
 status endpoint, the sync still proceeds and reports the printer as offline
 until that endpoint responds with an online/idle/printing/ready state.

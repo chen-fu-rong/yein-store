@@ -14,10 +14,16 @@ export type StudioPrintRun = {
   spoolman_id: number | null;
   actual_grams: number;
   filament_cost: number;
+  energy_cost: number | null;
+  wear_cost: number | null;
   duration_sec: number;
   started_at: string | null;
   completed_at: string | null;
 };
+
+// Flat P&L estimate (MMK/hour) used only when Bambuddy has no measured
+// electricity or wear cost for a run.
+const ESTIMATED_POWER_WEAR_COST_PER_HOUR = 45 + 300;
 
 export type FilamentSnapshot = {
   spoolman_id: number;
@@ -68,6 +74,12 @@ export function parseStudioPrintRun(value: unknown): StudioPrintRun | null {
   const runId = finiteNumber(value.bambuddy_run_id ?? 0);
   const actualGrams = finiteNumber(value.actual_grams ?? 0);
   const filamentCost = finiteNumber(value.filament_cost ?? 0);
+  const energyCost =
+    value.energy_cost === null || value.energy_cost === undefined
+      ? null
+      : finiteNumber(value.energy_cost);
+  const wearCost =
+    value.wear_cost === null || value.wear_cost === undefined ? null : finiteNumber(value.wear_cost);
   const durationSec = finiteNumber(value.duration_sec ?? 0);
   const hasSpoolmanId = value.spoolman_id !== null && value.spoolman_id !== undefined;
   const spoolmanId = hasSpoolmanId ? finiteNumber(value.spoolman_id) : null;
@@ -83,6 +95,8 @@ export function parseStudioPrintRun(value: unknown): StudioPrintRun | null {
     actualGrams < 0 ||
     filamentCost === null ||
     filamentCost < 0 ||
+    (energyCost !== null && energyCost < 0) ||
+    (wearCost !== null && wearCost < 0) ||
     durationSec === null ||
     !Number.isInteger(durationSec) ||
     durationSec < 0 ||
@@ -103,6 +117,8 @@ export function parseStudioPrintRun(value: unknown): StudioPrintRun | null {
     spoolman_id: spoolmanId,
     actual_grams: actualGrams,
     filament_cost: filamentCost,
+    energy_cost: energyCost,
+    wear_cost: wearCost,
     duration_sec: durationSec,
     started_at: validDate(value.started_at),
     completed_at: validDate(value.completed_at),
@@ -197,7 +213,10 @@ export async function upsertStudioPrintRun(run: StudioPrintRun, syncedVia: SyncS
 
   const actualGrams =
     run.actual_grams === 0 ? finiteNumber(existingRun?.actual_grams) ?? 0 : run.actual_grams;
-  const durationSec = Math.max(run.duration_sec, finiteNumber(existingRun?.duration_sec) ?? 0);
+  // Prefer the incoming duration: while printing it is the slicer estimate,
+  // and once finished it is the actual duration (which may be shorter).
+  const durationSec =
+    run.duration_sec > 0 ? run.duration_sec : finiteNumber(existingRun?.duration_sec) ?? 0;
   if (filamentCost === 0) filamentCost = finiteNumber(existingRun?.filament_cost) ?? 0;
   const status =
     existingRun &&
@@ -207,6 +226,13 @@ export async function upsertStudioPrintRun(run: StudioPrintRun, syncedVia: SyncS
       ? existingRun.status
       : run.status;
   const orderId = linkedOrder?.id ?? existingRun?.order_id ?? null;
+  // Use Bambuddy's measured electricity + wear when it has them; only fall
+  // back to the flat hourly estimate when neither was recorded. This keeps a
+  // future smart-plug energy_cost from being counted on top of the estimate.
+  const hasMeteredPowerWear = run.energy_cost !== null || run.wear_cost !== null;
+  const powerWearCost = hasMeteredPowerWear
+    ? (run.energy_cost ?? 0) + (run.wear_cost ?? 0)
+    : (durationSec / 3600) * ESTIMATED_POWER_WEAR_COST_PER_HOUR;
   const { error: upsertError } = await supabase.from("print_runs").upsert(
     {
       bambuddy_archive_id: run.bambuddy_archive_id,
@@ -216,7 +242,7 @@ export async function upsertStudioPrintRun(run: StudioPrintRun, syncedVia: SyncS
       actual_grams: actualGrams,
       order_id: orderId,
       filament_cost: filamentCost,
-      power_wear_cost: (durationSec / 3600) * (45 + 300),
+      power_wear_cost: powerWearCost,
       duration_sec: durationSec,
       synced_via: syncedVia,
       started_at: run.started_at ?? existingRun?.started_at ?? null,

@@ -241,12 +241,19 @@ def normalize_duration(raw, status, started_at):
         value = raw.get(key)
         if value is not None:
             return max(0, int(float(value)))
-    if status == "printing" and started_at:
-        try:
-            started = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
-        except ValueError:
-            return 0
-        return max(0, int((datetime.now(timezone.utc) - started).total_seconds()))
+    if status == "printing":
+        # A running archive has no actual duration yet; Bambuddy reports the
+        # slicer estimate (the "est. 5h 32m" it shows in its UI).
+        for key in ("time_estimate_seconds", "print_time_seconds", "estimate_seconds"):
+            value = raw.get(key)
+            if value is not None:
+                return max(0, int(float(value)))
+        if started_at:
+            try:
+                started = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
+            except ValueError:
+                return 0
+            return max(0, int((datetime.now(timezone.utc) - started).total_seconds()))
     return 0
 
 
@@ -297,6 +304,20 @@ def normalize_runs(payload, spool_prices):
         except (TypeError, ValueError):
             filament_cost = 0.0
 
+        # Bambuddy keeps electricity and printer wear separate from `cost`
+        # (which is filament only); pass them through when measured so the
+        # webapp can use the real figures instead of its flat estimate.
+        energy_cost = raw.get("energy_cost")
+        wear_cost = raw.get("wear_cost")
+        try:
+            energy_cost = max(0.0, float(energy_cost)) if energy_cost is not None else None
+        except (TypeError, ValueError):
+            energy_cost = None
+        try:
+            wear_cost = max(0.0, float(wear_cost)) if wear_cost is not None else None
+        except (TypeError, ValueError):
+            wear_cost = None
+
         for run_time in (started_at, completed_at):
             if run_time:
                 archive_times.append(run_time)
@@ -309,6 +330,8 @@ def normalize_runs(payload, spool_prices):
                 "spoolman_id": spoolman_id,
                 "actual_grams": actual_grams,
                 "filament_cost": filament_cost,
+                "energy_cost": energy_cost,
+                "wear_cost": wear_cost,
                 "duration_sec": duration_sec,
                 "started_at": started_at,
                 "completed_at": completed_at,
