@@ -187,12 +187,12 @@ type CartLine = {
 };
 
 type InventoryState = "loading" | "live" | "fallback";
-type PosView = "register" | "queue" | "orders" | "inventory" | "history" | "pnl";
+type PosView = "register" | "orders" | "inventory" | "history" | "pnl";
+type OrdersTab = "all" | "print" | "online" | "quotes";
 
 const POS_VIEWS = [
   { id: "register", label: "New Sale", mobileLabel: "Sale", icon: ShoppingCart },
-  { id: "queue", label: "Print Queue", mobileLabel: "Queue", icon: Printer },
-  { id: "orders", label: "Online Orders", mobileLabel: "Orders", icon: ClipboardList },
+  { id: "orders", label: "Orders", mobileLabel: "Orders", icon: ClipboardList },
   { id: "inventory", label: "Inventory", mobileLabel: "Stock", icon: Package },
   { id: "history", label: "Print History", mobileLabel: "History", icon: History },
   { id: "pnl", label: "Finance (P&L)", mobileLabel: "P&L", icon: BarChart3 },
@@ -1169,6 +1169,9 @@ function OrderBoard({
   onEdit,
   onDelete,
   loading,
+  eyebrow = "Live workflow",
+  title = "Order board",
+  description = "Keep track of every print, from queue to pickup.",
 }: {
   orders: Order[];
   onAdvanceStatus: (orderId: string) => Promise<void>;
@@ -1179,6 +1182,9 @@ function OrderBoard({
   onEdit: (order: Order) => void;
   onDelete: (order: Order) => Promise<void>;
   loading: boolean;
+  eyebrow?: string;
+  title?: string;
+  description?: string;
 }) {
   const columns: { title: OrderStatus; icon: React.ReactNode }[] = [
     { title: "Queued", icon: <ArrowDownRight size={15} /> },
@@ -1190,9 +1196,9 @@ function OrderBoard({
     <section className="mt-8 print:hidden">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <SectionHeading
-          eyebrow="Live workflow"
-          title="Order board"
-          description="Keep track of every print, from queue to pickup."
+          eyebrow={eyebrow}
+          title={title}
+          description={description}
         />
         <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm">
           <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
@@ -1304,6 +1310,7 @@ export function POSWorkspace() {
   const [hours, setHours] = useState("6");
   const [minutes, setMinutes] = useState("0");
   const [activeView, setActiveView] = useState<PosView>("register");
+  const [ordersTab, setOrdersTab] = useState<OrdersTab>("all");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [addTab, setAddTab] = useState<"custom" | "products" | "manual">("products");
   const [products, setProducts] = useState<Product[]>([]);
@@ -1355,6 +1362,7 @@ export function POSWorkspace() {
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState("");
   const [onlineOrderCount, setOnlineOrderCount] = useState(0);
+  const [onlineOrderActionCount, setOnlineOrderActionCount] = useState(0);
   const [newOrderNotice, setNewOrderNotice] = useState("");
   const [unlinkedPrints, setUnlinkedPrints] = useState<UnlinkedPrintRun[]>([]);
   const [printHistory, setPrintHistory] = useState<PrintRunHistoryItem[]>([]);
@@ -1436,6 +1444,9 @@ export function POSWorkspace() {
 
   const updateOnlineOrderCount = useCallback((count: number) => {
     setOnlineOrderCount(count);
+  }, []);
+  const updateOnlineOrderActionCount = useCallback((count: number) => {
+    setOnlineOrderActionCount(count);
   }, []);
 
   const refreshOrderBoard = useCallback(async () => {
@@ -2574,6 +2585,14 @@ export function POSWorkspace() {
 
   const activeViewTitle = POS_VIEWS.find((view) => view.id === activeView)?.label ?? "New Sale";
   const activeQueueCount = orders.filter((order) => order.status !== "Completed").length;
+  const quotationOrders = orders.filter((order) => order.documentType === "quotation");
+  const totalOrderCount = orders.length + onlineOrderCount;
+  const orderTabs: { id: OrdersTab; label: string; count: number }[] = [
+    { id: "all", label: "All orders", count: totalOrderCount },
+    { id: "print", label: "Print board", count: orders.length },
+    { id: "online", label: "Online store", count: onlineOrderCount },
+    { id: "quotes", label: "Quotations", count: quotationOrders.length },
+  ];
 
   function switchPosView(nextView: PosView) {
     if (
@@ -2612,13 +2631,11 @@ export function POSWorkspace() {
                 const Icon = view.icon;
                 const badge = view.id === "register"
                   ? cart.reduce((count, item) => count + item.quantity, 0)
-                  : view.id === "queue"
-                    ? activeQueueCount
-                    : view.id === "orders"
-                      ? onlineOrderCount
-                      : view.id === "inventory"
-                        ? products.length
-                        : 0;
+                  : view.id === "orders"
+                    ? activeQueueCount + onlineOrderActionCount
+                    : view.id === "inventory"
+                      ? products.length
+                      : 0;
                 return (
                   <button
                     key={view.id}
@@ -2718,7 +2735,7 @@ export function POSWorkspace() {
                   <span className="font-bold uppercase tracking-[0.12em] text-violet-700">Walk-in / multi-item order</span>
                   <span>1. Add every item</span>
                   <span>2. Choose Document: Quotation or Receipt</span>
-                  <span>3. Save, then record payments &amp; link prints in Print Queue</span>
+                  <span>3. Save, then record payments &amp; link prints in Orders → Print board</span>
                 </div>
                 <div className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
                   <button
@@ -3151,7 +3168,7 @@ export function POSWorkspace() {
                     </div>
                     <p className="mt-3 rounded-lg bg-white/70 px-3 py-2 text-[11px] leading-4 text-emerald-900">
                       {documentType === "QUOTATION"
-                        ? "Next: share or print this quotation. Record the deposit or full payment from Print Queue → Record Payment. Unpaid quotations stay out of Finance until they are confirmed."
+                        ? "Next: share or print this quotation. Record the deposit or full payment from Orders → Print board → Record Payment. Unpaid quotations stay out of Finance until they are confirmed."
                         : cart.some((item) => item.needs3DPrinting)
                           ? `Next: name each slicer file ${createdOrder.code}_<item>.3mf so Bambuddy links the prints automatically. Costs then flow into Print History and Finance.`
                           : "Next: this sale is already counted in Finance under Sales by Channel."}
@@ -3188,10 +3205,13 @@ export function POSWorkspace() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => switchPosView("queue")}
+                        onClick={() => {
+                          setOrdersTab("print");
+                          switchPosView("orders");
+                        }}
                         className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 sm:col-span-2"
                       >
-                        Open Print Queue / Order Board
+                        Open Orders board
                       </button>
                     </div>
                     {shareStatus ? <p role="status" className="mt-2 text-xs text-emerald-800">{shareStatus}</p> : null}
@@ -3224,97 +3244,168 @@ export function POSWorkspace() {
               </button>
             ) : null}
           </>
-        ) : activeView === "queue" ? (
-          <div className="space-y-6 print:hidden">
-            {ordersError ? (
-              <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
-                Print queue: {ordersError}
-              </p>
-            ) : null}
-            <OrderBoard
-              orders={orders}
-              onAdvanceStatus={advanceOrderStatus}
-              onSaveStatus={setOrderStatus}
-              onArchive={archiveOrder}
-              onCollectBalance={collectOrderBalance}
-              onSetQuotationStatus={setQuotationStatus}
-              onEdit={openOrderEdit}
-              onDelete={deleteOrder}
-              loading={ordersLoading}
-            />
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <SectionHeading
-                  eyebrow="Studio sync"
-                  title="Unlinked prints"
-                  description="Match incoming Bambuddy runs to a POS order, or mark test and internal jobs."
-                />
-                <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
-                  {unlinkedPrints.length} unlinked
-                </span>
-              </div>
-              {syncError ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{syncError}</p> : null}
-              {unlinkedPrints.length === 0 ? (
-                <p className="mt-4 rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500">
-                  No unlinked print runs.
-                </p>
-              ) : (
-                <div className="mt-4 space-y-3">
-                  {unlinkedPrints.map((run) => (
-                    <article key={run.id} className="grid gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-900">{run.filename}</p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {run.status} · {run.actual_grams}g · {run.duration_sec}s · cost {formatMMK(run.filament_cost + run.power_wear_cost)}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <select
-                          aria-label={`Order to link ${run.filename}`}
-                          value={linkTargets[run.id] ?? ""}
-                          onChange={(event) => setLinkTargets((current) => ({ ...current, [run.id]: event.target.value }))}
-                          className="h-10 min-w-48 rounded-lg border border-slate-200 bg-white px-3 text-xs"
-                        >
-                          <option value="">Select POS order</option>
-                          {orders.map((order) => (
-                            <option key={order.id} value={order.id}>{order.orderCode} · {order.customer}</option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          disabled={syncBusyId === run.id || !linkTargets[run.id]}
-                          onClick={() => void updateUnlinkedRun(run.id, { order_id: linkTargets[run.id] })}
-                          className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                        >
-                          Link to order
-                        </button>
-                        <button
-                          type="button"
-                          disabled={syncBusyId === run.id}
-                          onClick={() => void updateUnlinkedRun(run.id, { is_internal: true })}
-                          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
-                        >
-                          Mark internal
-                        </button>
-                        <button
-                          type="button"
-                          disabled={syncBusyId === run.id}
-                          onClick={() => void deletePrintRun(run)}
-                          className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
-          </div>
         ) : activeView === "orders" ? (
-          <section className="print:hidden">
-            <OrdersManager onCountChange={updateOnlineOrderCount} />
-          </section>
+          <div className="space-y-6 print:hidden">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <SectionHeading
+                eyebrow="Order hub"
+                title="Orders"
+                description="Every order from every channel — walk-in, print, quotation, and online store — lives in one place."
+              />
+              <div
+                role="tablist"
+                aria-label="Order views"
+                className="mt-4 grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-slate-50 p-1.5 sm:grid-cols-4"
+              >
+                {orderTabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={ordersTab === tab.id}
+                    onClick={() => setOrdersTab(tab.id)}
+                    className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+                      ordersTab === tab.id
+                        ? "bg-slate-900 text-white shadow-sm"
+                        : "text-slate-600 hover:bg-white hover:text-slate-900"
+                    }`}
+                  >
+                    {tab.label}
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        ordersTab === tab.id
+                          ? "bg-white/15 text-white"
+                          : "bg-slate-200 text-slate-600"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {ordersTab !== "online" ? (
+              <>
+                {ordersError ? (
+                  <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
+                    Orders board: {ordersError}
+                  </p>
+                ) : null}
+                <OrderBoard
+                  orders={ordersTab === "quotes" ? quotationOrders : orders}
+                  onAdvanceStatus={advanceOrderStatus}
+                  onSaveStatus={setOrderStatus}
+                  onArchive={archiveOrder}
+                  onCollectBalance={collectOrderBalance}
+                  onSetQuotationStatus={setQuotationStatus}
+                  onEdit={openOrderEdit}
+                  onDelete={deleteOrder}
+                  loading={ordersLoading}
+                  eyebrow={ordersTab === "quotes" ? "Quotation pipeline" : "Live workflow"}
+                  title={
+                    ordersTab === "quotes"
+                      ? "Quotations"
+                      : ordersTab === "print"
+                        ? "Print board"
+                        : "Order board"
+                  }
+                  description={
+                    ordersTab === "quotes"
+                      ? "Quotations and their production status. Record payments to confirm or convert them."
+                      : "Keep track of every walk-in, print, and quotation order from queue to pickup."
+                  }
+                />
+              </>
+            ) : null}
+
+            {ordersTab === "all" || ordersTab === "online" ? (
+              <section>
+                <div className="mb-4">
+                  <SectionHeading
+                    eyebrow="Storefront"
+                    title="Online store orders"
+                    description="Ready-made checkout orders from yein.store with payment verification and fulfillment status."
+                  />
+                </div>
+                <OrdersManager
+                  onCountChange={updateOnlineOrderCount}
+                  onActionCountChange={updateOnlineOrderActionCount}
+                />
+              </section>
+            ) : null}
+
+            {ordersTab === "all" || ordersTab === "print" ? (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <SectionHeading
+                    eyebrow="Studio sync"
+                    title="Unlinked prints"
+                    description="Match incoming Bambuddy runs to a POS order, or mark test and internal jobs."
+                  />
+                  <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                    {unlinkedPrints.length} unlinked
+                  </span>
+                </div>
+                {syncError ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{syncError}</p> : null}
+                {unlinkedPrints.length === 0 ? (
+                  <p className="mt-4 rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500">
+                    No unlinked print runs.
+                  </p>
+                ) : (
+                  <div className="mt-4 space-y-3">
+                    {unlinkedPrints.map((run) => (
+                      <article key={run.id} className="grid gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-slate-900">{run.filename}</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {run.status} · {run.actual_grams}g · {run.duration_sec}s · cost {formatMMK(run.filament_cost + run.power_wear_cost)}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <select
+                            aria-label={`Order to link ${run.filename}`}
+                            value={linkTargets[run.id] ?? ""}
+                            onChange={(event) => setLinkTargets((current) => ({ ...current, [run.id]: event.target.value }))}
+                            className="h-10 min-w-48 rounded-lg border border-slate-200 bg-white px-3 text-xs"
+                          >
+                            <option value="">Select POS order</option>
+                            {orders.map((order) => (
+                              <option key={order.id} value={order.id}>{order.orderCode} · {order.customer}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={syncBusyId === run.id || !linkTargets[run.id]}
+                            onClick={() => void updateUnlinkedRun(run.id, { order_id: linkTargets[run.id] })}
+                            className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                          >
+                            Link to order
+                          </button>
+                          <button
+                            type="button"
+                            disabled={syncBusyId === run.id}
+                            onClick={() => void updateUnlinkedRun(run.id, { is_internal: true })}
+                            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
+                          >
+                            Mark internal
+                          </button>
+                          <button
+                            type="button"
+                            disabled={syncBusyId === run.id}
+                            onClick={() => void deletePrintRun(run)}
+                            className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            ) : null}
+          </div>
         ) : activeView === "inventory" ? (
           <>
           <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
@@ -3893,18 +3984,16 @@ export function POSWorkspace() {
               <span>Made for makers</span>
             </footer>
           </div>
-          <nav aria-label="POS views" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-slate-200 bg-white/98 px-0.5 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden print:hidden">
+          <nav aria-label="POS views" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/98 px-0.5 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden print:hidden">
             {POS_VIEWS.map((view) => {
               const Icon = view.icon;
               const badge = view.id === "register"
                 ? cart.reduce((count, item) => count + item.quantity, 0)
-                : view.id === "queue"
-                  ? activeQueueCount
-                  : view.id === "orders"
-                    ? onlineOrderCount
-                    : view.id === "inventory"
-                      ? products.length
-                      : 0;
+                : view.id === "orders"
+                  ? activeQueueCount + onlineOrderActionCount
+                  : view.id === "inventory"
+                    ? products.length
+                    : 0;
               return (
                 <button
                   key={view.id}
