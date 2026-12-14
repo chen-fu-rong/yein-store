@@ -4,6 +4,7 @@
 import json
 import logging
 import os
+import ssl
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -96,6 +97,20 @@ def write_cursor(cursor):
     temporary_path.replace(STATE_PATH)
 
 
+TLS12_CONTEXT = ssl.create_default_context()
+if hasattr(ssl, "TLSVersion"):
+    TLS12_CONTEXT.maximum_version = ssl.TLSVersion.TLSv1_2
+
+
+def _open_json(request, timeout=30, context=None):
+    options = {"timeout": timeout}
+    if context is not None:
+        options["context"] = context
+    with urlopen(request, **options) as response:
+        content = response.read()
+        return response.status, json.loads(content) if content else {}
+
+
 def request_json(url, headers=None, payload=None):
     request_headers = dict(headers or {})
     body = None
@@ -104,9 +119,17 @@ def request_json(url, headers=None, payload=None):
         request_headers["Content-Type"] = "application/json"
     request = Request(url, data=body, headers=request_headers)
     try:
-        with urlopen(request, timeout=30) as response:
-            content = response.read()
-            return response.status, json.loads(content) if content else {}
+        try:
+            return _open_json(request, timeout=12)
+        except HTTPError:
+            raise
+        except (ssl.SSLError, URLError, TimeoutError, OSError) as error:
+            # Some Windows/Docker/VPN networks drop TLS 1.3 handshakes; TLS 1.2
+            # to the same host still works, so fall back once before giving up.
+            if not url.lower().startswith("https://"):
+                raise
+            LOG.warning("HTTPS request to %s failed (%s); retrying with TLS 1.2.", url, error)
+            return _open_json(request, timeout=30, context=TLS12_CONTEXT)
     except HTTPError as error:
         details = error.read().decode("utf-8", errors="replace")
         LOG.error("HTTP %s for %s: %s", error.code, url, details)

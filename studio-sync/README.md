@@ -89,6 +89,7 @@ python sync_sidecar.py --once
 | `HTTP 401` from Yein | `STUDIO_SYNC_SECRET` in `.env` does not match Vercel |
 | `Could not reach Spoolman` | Spoolman is not running; print runs still sync |
 | `URLError` on Bambuddy | Wrong `BAMBUDDY_URL` or Bambuddy is stopped |
+| `SSL: UNEXPECTED_EOF_WHILE_READING` / handshake timeout to Yein | Docker/WSL or VPN drops TLS 1.3; the sidecar retries the request over TLS 1.2 automatically |
 | POS still shows `Sync stale` | the sidecar is not running, or its last batch failed |
 
 `sync_health.last_synced_at` should update on every successful `--once` run. The
