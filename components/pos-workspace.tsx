@@ -73,12 +73,19 @@ type OrderPayment = {
 
 type QuotationStatus = "draft" | "quoted" | "confirmed" | "converted" | "cancelled" | "expired";
 
+type OrderItem = {
+  name: string;
+  quantity: number;
+  needs3DPrinting: boolean;
+};
+
 type Order = {
   id: string;
   orderNumber: string;
   orderCode: string;
   customer: string;
   fileName: string;
+  items: OrderItem[];
   price: number;
   paidAmount: number;
   balanceDue: number;
@@ -176,6 +183,7 @@ type CartLine = {
   extraCost?: number;
   purgeGrams?: number;
   needs3DPrinting?: boolean;
+  productionCost?: number;
 };
 
 type InventoryState = "loading" | "live" | "fallback";
@@ -383,14 +391,20 @@ function parseOrderBoard(value: unknown): Order[] {
       throw new Error("The order board returned an invalid order.");
     }
 
-    const fileName = items
-      .flatMap((item) => {
-        if (typeof item !== "object" || item === null || !("name" in item) || typeof item.name !== "string") {
-          return [];
-        }
-        const quantity = "quantity" in item ? numericValue(item.quantity) : null;
-        return [quantity !== null && quantity > 1 ? `${item.name} × ${quantity}` : item.name];
-      })
+    const parsedItems = items.flatMap((item): OrderItem[] => {
+      if (typeof item !== "object" || item === null || !("name" in item) || typeof item.name !== "string") {
+        return [];
+      }
+      const quantity = "quantity" in item ? numericValue(item.quantity) : null;
+      if (quantity === null || quantity < 1) return [];
+      return [{
+        name: item.name,
+        quantity,
+        needs3DPrinting: "needs_3d_printing" in item && item.needs_3d_printing === true,
+      }];
+    });
+    const fileName = parsedItems
+      .map((item) => (item.quantity > 1 ? `${item.name} × ${item.quantity}` : item.name))
       .join(", ");
 
     const payments = Array.isArray(order.payments)
@@ -420,6 +434,7 @@ function parseOrderBoard(value: unknown): Order[] {
       orderCode: order.order_code,
       customer: order.customer_name || "Walk-in customer",
       fileName: fileName || "Custom print",
+      items: parsedItems,
       price: total,
       paidAmount,
       balanceDue,
@@ -949,12 +964,32 @@ function OrderCard({
           {copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy failed" : "Copy"}
         </button>
       </div>
+      {order.items.some((item) => item.needs3DPrinting) ? (
+        <p className="mt-1.5 text-[10px] leading-4 text-violet-700">
+          Name each slicer file with this code (e.g. {order.orderCode}_part.3mf) so Bambuddy prints link to this order.
+        </p>
+      ) : null}
       <div className="mt-4">
         <h3 className="truncate text-sm font-semibold text-slate-900">{order.customer}</h3>
-        <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-slate-500">
-          <FileBox size={13} className="shrink-0 text-slate-400" />
-          <span className="truncate">{order.fileName}</span>
-        </p>
+        {order.items.length > 0 ? (
+          <ul className="mt-2 space-y-1">
+            {order.items.map((item, index) => (
+              <li key={`${order.id}-${item.name}-${index}`} className="flex items-start justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
+                <span className="min-w-0 truncate text-xs text-slate-700">
+                  {item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ""}
+                </span>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold ${item.needs3DPrinting ? "bg-violet-100 text-violet-700" : "bg-white text-slate-500 ring-1 ring-inset ring-slate-200"}`}>
+                  {item.needs3DPrinting ? "3D print" : "Ready"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-slate-500">
+            <FileBox size={13} className="shrink-0 text-slate-400" />
+            <span className="truncate">{order.fileName}</span>
+          </p>
+        )}
       </div>
       <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
         <span className="text-xs text-slate-400">Total</span>
@@ -1040,16 +1075,15 @@ function OrderCard({
           </select>
         </label>
       ) : null}
-      {order.documentType === "quotation" ? (
-        <button
-          type="button"
-          onClick={() => onArchive(order.id)}
-          className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-        >
-          Archive / Remove
-        </button>
-      ) : null}
       <div className="mt-3 flex gap-2">
+        <a
+          href={`/api/admin/pos-voucher?orderId=${order.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          <FileBox size={12} /> Voucher
+        </a>
         <button
           type="button"
           onClick={() => onEdit(order)}
@@ -1065,65 +1099,62 @@ function OrderCard({
           <Trash2 size={12} /> Delete
         </button>
       </div>
-      {order.documentType !== "quotation" ? (
-        <>
-          {order.status !== "Completed" ? (
-            <button
-              type="button"
-              onClick={() => void onAdvanceStatus(order.id)}
-              className="mt-3 w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-700"
-            >
-              {order.status === "Queued" ? "Start Printing" : "Mark Completed"}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onArchive(order.id)}
-              className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-            >
-              Archive / Remove
-            </button>
-          )}
-          <div className="mt-2 flex min-w-0 gap-2">
-            <select
-              aria-label={`Set status for ${order.orderCode}`}
-              value={draftStatus}
-              onChange={(event) => setStatusDraft({
-                orderId: order.id,
-                baseStatus: order.status,
-                status: event.target.value as OrderStatus,
-              })}
-              className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700"
-            >
-              <option value="Queued">Queued</option>
-              <option value="Printing">Printing</option>
-              <option value="Completed">Completed</option>
-            </select>
-            <button
-              type="button"
-              disabled={savingStatus || draftStatus === order.status}
-              onClick={async () => {
-                setSavingStatus(true);
-                try {
-                  const saved = await onSaveStatus(order.id, draftStatus);
-                  if (saved) {
-                    setStatusDraft({
-                      orderId: order.id,
-                      baseStatus: draftStatus,
-                      status: draftStatus,
-                    });
-                  }
-                } finally {
-                  setSavingStatus(false);
-                }
-              }}
-              className="min-w-16 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {savingStatus ? "Saving..." : "Save"}
-            </button>
-          </div>
-        </>
+      {order.status !== "Completed" ? (
+        <button
+          type="button"
+          onClick={() => void onAdvanceStatus(order.id)}
+          className="mt-3 w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-700"
+        >
+          {order.status === "Queued" ? "Start Printing" : "Mark Completed"}
+        </button>
       ) : null}
+      {order.documentType === "quotation" || order.status === "Completed" ? (
+        <button
+          type="button"
+          onClick={() => onArchive(order.id)}
+          className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+        >
+          Archive / Remove
+        </button>
+      ) : null}
+      <div className="mt-2 flex min-w-0 gap-2">
+        <select
+          aria-label={`Set status for ${order.orderCode}`}
+          value={draftStatus}
+          onChange={(event) => setStatusDraft({
+            orderId: order.id,
+            baseStatus: order.status,
+            status: event.target.value as OrderStatus,
+          })}
+          className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700"
+        >
+          <option value="Queued">Queued</option>
+          <option value="Printing">Printing</option>
+          <option value="Completed">Completed</option>
+        </select>
+        <button
+          type="button"
+          disabled={savingStatus || draftStatus === order.status}
+          onClick={async () => {
+            setSavingStatus(true);
+            try {
+              const saved = await onSaveStatus(order.id, draftStatus);
+              if (saved) {
+                setStatusDraft({
+                  orderId: order.id,
+                  baseStatus: draftStatus,
+                  status: draftStatus,
+                });
+              }
+            } finally {
+              setSavingStatus(false);
+            }
+          }}
+          className="min-w-16 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {savingStatus ? "Saving..." : "Save"}
+        </button>
+      </div>
     </article>
   );
 }
@@ -2384,18 +2415,15 @@ export function POSWorkspace() {
       setPrintHistoryError("Select a POS order before linking the print.");
       return;
     }
-    if (!supabase) {
-      setPrintHistoryError("Supabase is not configured. The print could not be linked.");
-      return;
-    }
     setPrintHistoryBusyId(run.id);
     setPrintHistoryError("");
     try {
-      const { error } = await supabase.rpc("link_pos_print_run_to_order", {
-        p_print_run_id: run.id,
-        p_order_id: historyLinkTarget,
+      const response = await fetch("/api/admin/print-runs", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: run.id, order_id: historyLinkTarget }),
       });
-      if (error) throw error;
+      await readApiResponse(response);
       setHistoryLinkTarget("");
       await Promise.all([refreshPrintHistory(), refreshOrderBoard(), refreshStudioSync()]);
     } catch (error) {
@@ -2461,11 +2489,16 @@ export function POSWorkspace() {
   async function copyCustomerMessage() {
     if (!createdOrder) return;
     const receiptUrl = `${window.location.origin}/receipt/${createdOrder.id}${createdOrder.receiptToken ? `?token=${encodeURIComponent(createdOrder.receiptToken)}` : ""}`;
-    const balanceText = balanceDue > 0 ? `Balance due: ${formatMMK(balanceDue)}` : "Fully paid";
+    const isQuote = documentType === "QUOTATION";
+    const paymentText = isQuote
+      ? `Total: ${formatMMK(netTotal)} / Deposit requested: ${formatMMK(paidAmount)} / ${remainingAmountLabel}: ${formatMMK(balanceDue)}`
+      : `Total: ${formatMMK(netTotal)} / Paid: ${formatMMK(paidAmount)} / ${balanceDue > 0 ? `Balance due: ${formatMMK(balanceDue)}` : "Fully paid"}`;
     const message = [
       `Hello ${customerName.trim() || "Customer"},`,
-      `Your Yein Studio order ${createdOrder.code} is ready.`,
-      `Total: ${formatMMK(netTotal)} / Paid: ${formatMMK(paidAmount)} / ${balanceText}`,
+      isQuote
+        ? `Your Yein Studio quotation ${createdOrder.code} is ready.`
+        : `Your Yein Studio order ${createdOrder.code} is ready.`,
+      paymentText,
       `E-Voucher: ${receiptUrl}`,
       "Thank you for supporting Yein Studio.",
     ].join("\n");
@@ -2485,22 +2518,22 @@ export function POSWorkspace() {
     setSyncBusyId(runId);
     setSyncError("");
     try {
-      const { error } =
-        "order_id" in values
-          ? await supabase.rpc("link_pos_print_run_to_order", {
-              p_print_run_id: runId,
-              p_order_id: values.order_id,
-            })
-          : await supabase
-              .from("print_runs")
-              .update({ is_internal: true, updated_at: new Date().toISOString() })
-              .eq("id", runId);
-      if (error) {
-        setSyncError(error.message);
+      if ("order_id" in values) {
+        const response = await fetch("/api/admin/print-runs", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: runId, order_id: values.order_id }),
+        });
+        await readApiResponse(response);
       } else {
-        await refreshStudioSync();
-        await refreshOrderBoard();
+        const { error } = await supabase
+          .from("print_runs")
+          .update({ is_internal: true, updated_at: new Date().toISOString() })
+          .eq("id", runId);
+        if (error) throw error;
       }
+      await refreshStudioSync();
+      await refreshOrderBoard();
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : "Unable to update print tracking.");
     } finally {
@@ -2547,6 +2580,7 @@ export function POSWorkspace() {
       activeView === "register" &&
       nextView !== "register" &&
       cart.length > 0 &&
+      !orderComplete &&
       !window.confirm("You have items in the current POS checkout. Switch views and keep this cart?")
     ) return;
     setActiveView(nextView);
@@ -2680,6 +2714,12 @@ export function POSWorkspace() {
           <>
             <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_390px] print:hidden">
               <section className="min-w-0">
+                <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-[11px] text-violet-900">
+                  <span className="font-bold uppercase tracking-[0.12em] text-violet-700">Walk-in / multi-item order</span>
+                  <span>1. Add every item</span>
+                  <span>2. Choose Document: Quotation or Receipt</span>
+                  <span>3. Save, then record payments &amp; link prints in Print Queue</span>
+                </div>
                 <div className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
                   <button
                     type="button"
@@ -3109,6 +3149,13 @@ export function POSWorkspace() {
                           : `Paid ${formatMMK(paidAmount)} - Due ${formatMMK(balanceDue)}`}
                       </span>
                     </div>
+                    <p className="mt-3 rounded-lg bg-white/70 px-3 py-2 text-[11px] leading-4 text-emerald-900">
+                      {documentType === "QUOTATION"
+                        ? "Next: share or print this quotation. Record the deposit or full payment from Print Queue → Record Payment. Unpaid quotations stay out of Finance until they are confirmed."
+                        : cart.some((item) => item.needs3DPrinting)
+                          ? `Next: name each slicer file ${createdOrder.code}_<item>.3mf so Bambuddy links the prints automatically. Costs then flow into Print History and Finance.`
+                          : "Next: this sale is already counted in Finance under Sales by Channel."}
+                    </p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       <button
                         type="button"
@@ -3137,7 +3184,14 @@ export function POSWorkspace() {
                         onClick={() => window.print()}
                         className="rounded-lg bg-emerald-700 px-3 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
                       >
-                        Print Receipt
+                        {documentType === "QUOTATION" ? "Print Quotation" : "Print Receipt"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => switchPosView("queue")}
+                        className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 sm:col-span-2"
+                      >
+                        Open Print Queue / Order Board
                       </button>
                     </div>
                     {shareStatus ? <p role="status" className="mt-2 text-xs text-emerald-800">{shareStatus}</p> : null}

@@ -24,6 +24,7 @@ type RecentOrder = {
   actual_cost: number;
   net_profit: number;
   status: string;
+  document_type: "quotation" | "receipt";
   created_at: string;
 };
 
@@ -161,6 +162,7 @@ function parseSummary(value: unknown): PnlSummary | null {
       actual_cost: actualCost,
       net_profit: netProfit,
       status: entry.status,
+      document_type: entry.document_type === "quotation" ? "quotation" : "receipt",
       created_at: entry.created_at,
     });
   }
@@ -289,9 +291,18 @@ export function PnlDashboard() {
       if (!isRecord(data) || !isRecord(data.summary) || !Array.isArray(data.orders)) {
         throw new Error("The financial report returned an invalid response.");
       }
+      const reportOrders = data.orders.filter((entry) => {
+        if (!isRecord(entry)) return false;
+        if (entry.document_type !== "quotation") return true;
+        const quoteStatus =
+          typeof entry.quotation_status === "string" && entry.quotation_status
+            ? entry.quotation_status
+            : "quoted";
+        return quoteStatus === "confirmed" || quoteStatus === "converted";
+      });
       const parsed = parseSummary({
         ...data.summary,
-        recent_orders: data.orders.slice(0, 15),
+        recent_orders: reportOrders.slice(0, 15),
       });
       if (!parsed) throw new Error("The financial report returned an invalid response.");
       setSummary(parsed);
@@ -604,7 +615,14 @@ export function PnlDashboard() {
                   <tbody className="divide-y divide-slate-100">
                     {summary.recent_orders.map((order) => (
                       <tr key={order.order_code}>
-                        <td className="px-5 py-3 font-mono text-xs font-semibold text-violet-700">{order.order_code}</td>
+                        <td className="px-5 py-3 font-mono text-xs font-semibold text-violet-700">
+                          {order.order_code}
+                          {order.document_type === "quotation" ? (
+                            <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 font-sans text-[10px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
+                              Quotation
+                            </span>
+                          ) : null}
+                        </td>
                         <td className="px-5 py-3 text-slate-700">{order.customer_name || "Walk-in customer"}</td>
                         <td className="whitespace-nowrap px-5 py-3 text-right">{formatMMK(order.total)}</td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-amber-700">{formatMMK(order.balance_due)}</td>

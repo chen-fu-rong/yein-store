@@ -1,5 +1,6 @@
 ﻿import { getAdminClient } from "@/lib/supabase/admin-auth";
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
+import { recalculateOrderPrintCosts } from "@/lib/studio-sync";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -109,7 +110,17 @@ export async function PATCH(request: Request) {
     return Response.json({ error: "Provide a print run id." }, { status: 400 });
   }
 
+  const supabase = getServiceRoleClient();
+  const { data: existing, error: existingError } = await supabase
+    .from("print_runs")
+    .select("id, order_id")
+    .eq("id", body.id)
+    .maybeSingle();
+  if (existingError) return Response.json({ error: existingError.message }, { status: 500 });
+  if (!existing) return Response.json({ error: "Print run not found." }, { status: 404 });
+
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  let targetOrderId: string | null = existing.order_id ?? null;
   if ("exclude_from_pnl" in body) {
     if (typeof body.exclude_from_pnl !== "boolean") {
       return Response.json({ error: "exclude_from_pnl must be boolean." }, { status: 400 });
@@ -122,17 +133,51 @@ export async function PATCH(request: Request) {
     }
     updates.is_internal = body.is_internal;
   }
+  if ("order_id" in body) {
+    if (
+      typeof body.order_id !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.order_id)
+    ) {
+      return Response.json({ error: "order_id must be an order UUID." }, { status: 400 });
+    }
+    if (existing.order_id && existing.order_id !== body.order_id) {
+      return Response.json({ error: "This print run is already linked to another order." }, { status: 409 });
+    }
+    const { data: order, error: orderError } = await supabase
+      .from("orders")
+      .select("id")
+      .eq("id", body.order_id)
+      .maybeSingle();
+    if (orderError) return Response.json({ error: orderError.message }, { status: 500 });
+    if (!order) return Response.json({ error: "Order not found." }, { status: 404 });
+    updates.order_id = body.order_id;
+    targetOrderId = body.order_id;
+  }
   if (Object.keys(updates).length === 1) {
     return Response.json({ error: "No supported fields to update." }, { status: 400 });
   }
 
-  const supabase = getServiceRoleClient();
   const { data, error: updateError } = await supabase
     .from("print_runs")
     .update(updates)
     .eq("id", body.id)
-    .select("id, exclude_from_pnl, is_internal")
+    .select("id, order_id, exclude_from_pnl, is_internal")
     .single();
   if (updateError) return Response.json({ error: updateError.message }, { status: 500 });
+
+  const orderIds = new Set<string>();
+  if (existing.order_id) orderIds.add(existing.order_id);
+  if (targetOrderId) orderIds.add(targetOrderId);
+  try {
+    for (const orderId of orderIds) {
+      await recalculateOrderPrintCosts(supabase, orderId);
+    }
+  } catch (recalcError) {
+    return Response.json(
+      { error: recalcError instanceof Error ? recalcError.message : "Unable to update the linked order." },
+      { status: 500 },
+    );
+  }
+
   return Response.json({ run: data });
 }

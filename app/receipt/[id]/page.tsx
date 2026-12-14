@@ -198,12 +198,23 @@ export default async function ReceiptPage({
         ? "Ready-made"
         : "Manual",
   }));
+  // Once a quotation is fully paid or converted, the same voucher link becomes
+  // the customer's receipt.
+  const isConvertedQuotation =
+    order.document_type === "quotation" &&
+    order.total > 0 &&
+    order.paid_amount >= order.total;
+  const voucherDocumentType: "QUOTATION" | "RECEIPT" = isConvertedQuotation
+    ? "RECEIPT"
+    : order.document_type === "quotation"
+      ? "QUOTATION"
+      : "RECEIPT";
 
   return (
     <main className="min-h-screen bg-[#09090b] px-4 py-8 text-white sm:py-12 print:min-h-0 print:bg-white print:p-0">
       <div className="mx-auto max-w-4xl">
         <StudioVoucher
-          documentType={order.document_type === "quotation" ? "QUOTATION" : "RECEIPT"}
+          documentType={voucherDocumentType}
           documentNumber={order.order_code || order.order_number}
           date={placedDate}
           customerName={order.customer_name}

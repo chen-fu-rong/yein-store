@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash, timingSafeEqual } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getServiceRoleClient } from "@/lib/supabase/service-role";
 
 export type SyncSource = "webhook" | "sidecar" | "manual";
@@ -177,6 +178,69 @@ export function parseReadyMadeStockId(filename: string) {
   return match?.[1] ?? null;
 }
 
+// Recompute an order's production cost from its linked print runs. A run that
+// is still printing holds an estimate, so it is left out until it finishes,
+// matching P&L. Runs excluded from P&L are also left out of the order's cost.
+// Only a single-item, single-quantity custom print order auto-completes once
+// its linked runs settle. Multi-item orders can mix ready-made, manual, and
+// several printed parts, so their status stays under staff control.
+export async function recalculateOrderPrintCosts(supabase: SupabaseClient, orderId: string) {
+  const { data: order, error: orderError } = await supabase
+    .from("orders")
+    .select("id, total, status, extra_cost, order_items(id, product_id, quantity, needs_3d_printing)")
+    .eq("id", orderId)
+    .single();
+  if (orderError) throw new Error(`Unable to load linked order: ${orderError.message}`);
+
+  const { data: runs, error: runsError } = await supabase
+    .from("print_runs")
+    .select("status, filament_cost, power_wear_cost, exclude_from_pnl")
+    .eq("order_id", orderId);
+  if (runsError) throw new Error(`Unable to calculate order costs: ${runsError.message}`);
+
+  const rows = runs ?? [];
+  const counted = rows.filter((run) => run.status !== "printing" && run.exclude_from_pnl !== true);
+  const runCost = counted.reduce(
+    (total, item) =>
+      total + (finiteNumber(item.filament_cost) ?? 0) + (finiteNumber(item.power_wear_cost) ?? 0),
+    0,
+  );
+  const actualCost = runCost + (finiteNumber(order.extra_cost) ?? 0);
+  const update: { actual_cost: number; net_profit: number; status?: string } = {
+    actual_cost: Math.round(actualCost * 100) / 100,
+    net_profit: Math.round(((finiteNumber(order.total) ?? 0) - actualCost) * 100) / 100,
+  };
+  const orderItems = Array.isArray(order.order_items) ? order.order_items : [];
+  const isSingleCustomPrint =
+    orderItems.length === 1 &&
+    orderItems[0]?.product_id == null &&
+    orderItems[0]?.needs_3d_printing === true &&
+    orderItems[0]?.quantity === 1;
+  const hasPrinting = rows.some((run) => run.status === "printing");
+  if (hasPrinting && order.status === "pending") update.status = "printing";
+  // Multi-item face-to-face orders can mix ready-made, manual, and several
+  // printed parts. Linking one finished print must not complete the whole
+  // order (that would also convert a deposit-only quotation into a sale), so
+  // only single-item custom print orders auto-complete. Everything else stays
+  // under staff control via Mark Completed.
+  if (
+    isSingleCustomPrint &&
+    !hasPrinting &&
+    rows.length > 0 &&
+    (order.status === "pending" || order.status === "printing")
+  ) {
+    update.status = "completed";
+  }
+
+  const { error: updateError } = await supabase
+    .from("orders")
+    .update(update)
+    .eq("id", orderId);
+  if (updateError) throw new Error(`Unable to update linked order cost/status: ${updateError.message}`);
+
+  return { actualCost: update.actual_cost, netProfit: update.net_profit, status: update.status ?? order.status };
+}
+
 export async function upsertStudioPrintRun(run: StudioPrintRun, syncedVia: SyncSource) {
   const supabase = getServiceRoleClient();
   const orderCode = parseOrderCode(run.filename);
@@ -258,35 +322,7 @@ export async function upsertStudioPrintRun(run: StudioPrintRun, syncedVia: SyncS
     return { orderId: null, orderCode, stockProductId: parseReadyMadeStockId(run.filename) };
   }
 
-  const { data: order, error: orderError } = await supabase
-    .from("orders")
-    .select("id, total, status, extra_cost")
-    .eq("id", orderId)
-    .single();
-  if (orderError) throw new Error(`Unable to load linked order: ${orderError.message}`);
-
-  const { data: runs, error: runsError } = await supabase
-    .from("print_runs")
-    .select("filament_cost, power_wear_cost")
-    .eq("order_id", orderId);
-  if (runsError) throw new Error(`Unable to calculate order costs: ${runsError.message}`);
-
-  const runCost = (runs ?? []).reduce((total, item) => {
-    return total + (finiteNumber(item.filament_cost) ?? 0) + (finiteNumber(item.power_wear_cost) ?? 0);
-  }, 0);
-  const actualCost = runCost + (finiteNumber(order.extra_cost) ?? 0);
-  const update: { actual_cost: number; net_profit: number; status?: string } = {
-    actual_cost: actualCost,
-    net_profit: (finiteNumber(order.total) ?? 0) - actualCost,
-  };
-  if (status === "printing" && order.status === "pending") update.status = "printing";
-  if (status === "completed") update.status = "completed";
-
-  const { error: updateError } = await supabase
-    .from("orders")
-    .update(update)
-    .eq("id", orderId);
-  if (updateError) throw new Error(`Unable to update linked order cost/status: ${updateError.message}`);
+  await recalculateOrderPrintCosts(supabase, orderId);
 
   return { orderId, orderCode, stockProductId: parseReadyMadeStockId(run.filename) };
 }

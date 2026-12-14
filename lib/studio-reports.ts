@@ -21,6 +21,8 @@ type ReportOrder = {
   order_source: string;
   status: string;
   payment_status: string;
+  document_type: "quotation" | "receipt";
+  quotation_status: string | null;
   subtotal: number;
   discount_amount: number;
   total: number;
@@ -190,7 +192,7 @@ export async function buildStudioReport(
 
   let ordersQuery = supabase
     .from("orders")
-    .select("id, order_code, created_at, customer_name, customer_phone, customer_address, customer_handle, order_source, status, payment_status, subtotal, discount_amount, total, paid_amount, balance_due, actual_cost, net_profit, extra_cost")
+    .select("id, order_code, created_at, customer_name, customer_phone, customer_address, customer_handle, order_source, status, payment_status, document_type, quotation_status, subtotal, discount_amount, total, paid_amount, balance_due, actual_cost, net_profit, extra_cost")
     .order("created_at", { ascending: false });
   if (range.start) ordersQuery = ordersQuery.gte("created_at", range.start);
   if (range.end) ordersQuery = ordersQuery.lt("created_at", range.end);
@@ -230,6 +232,8 @@ export async function buildStudioReport(
     order_source: row.order_source ?? "website",
     status: row.status,
     payment_status: row.payment_status,
+    document_type: row.document_type === "quotation" ? "quotation" : "receipt",
+    quotation_status: typeof row.quotation_status === "string" ? row.quotation_status : null,
     subtotal: numberValue(row.subtotal),
     discount_amount: numberValue(row.discount_amount),
     total: numberValue(row.total),
@@ -250,9 +254,20 @@ export async function buildStudioReport(
     notes: row.notes ?? "",
   }));
 
-  const eligibleOrders = ordersResult.data?.filter(
-    (order) => order.status !== "cancelled" && order.payment_status !== "rejected",
-  ) ?? [];
+  const eligibleOrders = ordersResult.data?.filter((order) => {
+    if (order.status === "cancelled" || order.payment_status === "rejected") return false;
+    // A quotation is not a sale until the customer commits (deposit paid =
+    // confirmed, or fully paid/converted). Draft, open, expired, and cancelled
+    // quotes stay out of revenue, outstanding balance, and source totals.
+    if ((order.document_type ?? "receipt") === "quotation") {
+      const quoteStatus =
+        typeof order.quotation_status === "string" && order.quotation_status
+          ? order.quotation_status
+          : "quoted";
+      return quoteStatus === "confirmed" || quoteStatus === "converted";
+    }
+    return true;
+  }) ?? [];
   const totalRevenue = eligibleOrders.reduce((sum, order) => sum + numberValue(order.total), 0);
   const totalCollected = eligibleOrders.reduce((sum, order) => sum + numberValue(order.paid_amount), 0);
   const totalOutstanding = eligibleOrders.reduce((sum, order) => {
