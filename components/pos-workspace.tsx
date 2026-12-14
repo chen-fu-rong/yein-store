@@ -1707,6 +1707,15 @@ export function POSWorkspace() {
         ? customPaidValue
         : 0;
   const balanceDue = Math.max(0, netTotal - paidAmount);
+  // On a quotation the entered amount is what the customer is asked to pay now,
+  // never money already received.
+  const isQuotation = documentType === "QUOTATION";
+  const requestedAmountLabel = !isQuotation
+    ? "Paid"
+    : netTotal > 0 && paidAmount >= netTotal
+      ? "Amount due now"
+      : "Deposit requested";
+  const remainingAmountLabel = isQuotation && paidAmount > 0 ? "Balance after deposit" : "Balance Due";
   const voucherDate = receiptDate ? getYangonDate(new Date(receiptDate)) : getYangonDate(new Date());
   const voucherNumber = createdOrder?.code
     ?? getQuotationNumber(receiptDate ? new Date(receiptDate) : new Date());
@@ -3045,7 +3054,7 @@ export function POSWorkspace() {
                 </fieldset>
                 {paymentMode === "custom" ? (
                   <label className="mt-2 block text-xs font-semibold text-slate-700">
-                    Paid Amount (MMK)
+                    {documentType === "QUOTATION" ? "Requested amount (MMK)" : "Paid Amount (MMK)"}
                     <input
                       type="number"
                       min="0"
@@ -3074,11 +3083,11 @@ export function POSWorkspace() {
                     <span className="text-lg">{formatMMK(netTotal)}</span>
                   </div>
                   <div className="flex items-center justify-between text-slate-600">
-                    <span>Paid</span>
+                    <span>{requestedAmountLabel}</span>
                     <span>{formatMMK(paidAmount)}</span>
                   </div>
                   <div className="flex items-center justify-between font-semibold text-amber-800">
-                    <span>Balance Due</span>
+                    <span>{remainingAmountLabel}</span>
                     <span>{formatMMK(balanceDue)}</span>
                   </div>
                 </div>
@@ -3095,7 +3104,7 @@ export function POSWorkspace() {
                       <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
                         {documentType === "QUOTATION"
                           ? (balanceDue > 0 && paidAmount > 0
-                            ? `Deposit ${formatMMK(paidAmount)} - Balance ${formatMMK(balanceDue)}`
+                            ? `Deposit requested ${formatMMK(paidAmount)} - Balance ${formatMMK(balanceDue)}`
                             : `Amount due ${formatMMK(netTotal)}`)
                           : `Paid ${formatMMK(paidAmount)} - Due ${formatMMK(balanceDue)}`}
                       </span>
