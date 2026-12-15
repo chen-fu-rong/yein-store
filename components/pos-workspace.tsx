@@ -567,13 +567,13 @@ function SectionHeading({
 }: {
   eyebrow: string;
   title: string;
-  description: string;
+  description?: string;
 }) {
   return (
     <div>
       <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">{eyebrow}</p>
       <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-900">{title}</h2>
-      <p className="mt-1 text-sm leading-5 text-slate-500">{description}</p>
+      {description ? <p className="mt-1 text-sm leading-5 text-slate-500">{description}</p> : null}
     </div>
   );
 }
@@ -1307,9 +1307,9 @@ function OrderBoard({
   onRejectPayment,
   onOpenSlip,
   loading,
-  eyebrow = "Live workflow",
-  title = "Order board",
-  description = "Keep track of every print, from queue to pickup.",
+  eyebrow = "",
+  title = "",
+  description,
 }: {
   orders: Order[];
   onAdvanceStatus: (orderId: string) => Promise<void>;
@@ -1385,18 +1385,11 @@ function OrderBoard({
 
   return (
     <section className="mt-5 print:hidden">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <SectionHeading
-          eyebrow={eyebrow}
-          title={title}
-          description={description}
-        />
-        <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm">
-          <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
-          {filteredOrders.filter((order) => order.status !== "Completed").length} active in view
-          <ArrowUpRight size={13} className="text-slate-400" />
-        </span>
-      </div>
+      {eyebrow || title || description ? (
+        <div className="mb-4">
+          <SectionHeading eyebrow={eyebrow} title={title} description={description} />
+        </div>
+      ) : null}
 
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Filter orders">
         {filterOptions.map((option) => (
@@ -3503,24 +3496,6 @@ export function POSWorkspace() {
           </>
         ) : activeView === "orders" ? (
           <div className="space-y-6 print:hidden">
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <SectionHeading
-                eyebrow="Order hub"
-                title="Orders"
-                description="Every order from every channel lives on one board. Payment verification and shipping status stay on each card as options."
-              />
-              <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold">
-                <span className="rounded-full bg-slate-100 px-3 py-1.5 text-slate-700">{orders.length} total orders</span>
-                <span className="rounded-full bg-amber-50 px-3 py-1.5 text-amber-800">{activeQueueCount} active</span>
-                <span className="rounded-full bg-sky-50 px-3 py-1.5 text-sky-700">
-                  {orders.filter((order) => order.paymentMethod === "bank_transfer").length} online
-                </span>
-                <span className="rounded-full bg-rose-50 px-3 py-1.5 text-rose-700">
-                  {orders.filter((order) => order.paymentStatus === "pending" || order.paymentStatus === "rejected").length} payment pending
-                </span>
-              </div>
-            </section>
-
             {ordersError ? (
               <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
                 Orders board: {ordersError}
@@ -3539,81 +3514,8 @@ export function POSWorkspace() {
               onRejectPayment={rejectOnlinePayment}
               onOpenSlip={openPaymentSlip}
               loading={ordersLoading}
-              eyebrow="Live workflow"
-              title="All orders"
-              description="Walk-in, print, quotation and online store orders — payment and shipping stay optional per card."
             />
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <SectionHeading
-                  eyebrow="Production attention"
-                  title="Print jobs needing a match"
-                  description="Unlinked Bambuddy runs can stay here until matched to an order or marked internal."
-                />
-                <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
-                  {unlinkedPrints.length} unlinked
-                </span>
-              </div>
-              {syncError ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{syncError}</p> : null}
-              {unlinkedPrints.length === 0 ? (
-                <p className="mt-4 rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500">
-                  No unlinked print runs.
-                </p>
-              ) : (
-                <div className="mt-4 space-y-3">
-                  {unlinkedPrints.map((run) => (
-                    <article key={run.id} className="grid gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-900">{run.filename}</p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {run.status} · {run.actual_grams}g · {run.duration_sec}s · cost {formatMMK(run.filament_cost + run.power_wear_cost)}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <select
-                          aria-label={`Order to link ${run.filename}`}
-                          value={linkTargets[run.id] ?? ""}
-                          onChange={(event) => setLinkTargets((current) => ({ ...current, [run.id]: event.target.value }))}
-                          className="h-10 min-w-48 rounded-lg border border-slate-200 bg-white px-3 text-xs"
-                        >
-                          <option value="">Select POS order</option>
-                          {orders
-                            .filter((order) => order.items.some((item) => item.needs3DPrinting))
-                            .map((order) => (
-                              <option key={order.id} value={order.id}>{order.orderCode} · {order.customer}</option>
-                            ))}
-                        </select>
-                        <button
-                          type="button"
-                          disabled={syncBusyId === run.id || !linkTargets[run.id]}
-                          onClick={() => void updateUnlinkedRun(run.id, { order_id: linkTargets[run.id] })}
-                          className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                        >
-                          Link to order
-                        </button>
-                        <button
-                          type="button"
-                          disabled={syncBusyId === run.id}
-                          onClick={() => void updateUnlinkedRun(run.id, { is_internal: true })}
-                          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
-                        >
-                          Mark internal
-                        </button>
-                        <button
-                          type="button"
-                          disabled={syncBusyId === run.id}
-                          onClick={() => void deletePrintRun(run)}
-                          className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
           </div>
         ) : activeView === "inventory" ? (
           <>
