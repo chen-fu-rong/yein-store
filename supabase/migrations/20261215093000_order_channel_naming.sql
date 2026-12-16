@@ -1,9 +1,10 @@
 -- Unified order naming:
---   YEIN-<channel code (max 3 letters)>-<standard order code>
--- e.g. YEIN-WEB-ORD-1008, YEIN-VB-ORD-1016, YEIN-WLK-ORD-1017
+--   YEIN-<channel code (max 3 letters)>-<dd/mm/yy>-<standard order code>
+-- e.g. YEIN-WEB-17/12/26-ORD-1008, YEIN-VB-17/12/26-ORD-1016
 --
 -- Channel codes: website=WEB, tiktok=TT, telegram=TG, viber=VB,
 -- messenger=MSG, walk_in=WLK.
+-- The date is the order's creation date in Asia/Yangon time.
 --
 -- The short order_code (ORD-####) stays unchanged so slicer filenames and
 -- Bambuddy auto-linking keep working exactly as before. order_number is the
@@ -34,7 +35,10 @@ set search_path = ''
 as $$
 begin
   if new.order_code is not null and new.order_source is not null then
-    new.order_number := 'YEIN-' || public.order_channel_code(new.order_source) || '-' || new.order_code;
+    new.order_number := 'YEIN-' ||
+      public.order_channel_code(new.order_source) || '-' ||
+      to_char(coalesce(new.created_at, now()) at time zone 'Asia/Yangon', 'DD/MM/YY') || '-' ||
+      new.order_code;
   end if;
   return new;
 end;
@@ -47,10 +51,16 @@ create trigger orders_channel_naming
 
 -- Backfill existing orders so every record follows the same convention.
 update public.orders
-set order_number = 'YEIN-' || public.order_channel_code(order_source) || '-' || order_code
+set order_number = 'YEIN-' ||
+  public.order_channel_code(order_source) || '-' ||
+  to_char(created_at at time zone 'Asia/Yangon', 'DD/MM/YY') || '-' ||
+  order_code
 where order_code is not null
   and order_number is distinct from (
-    'YEIN-' || public.order_channel_code(order_source) || '-' || order_code
+    'YEIN-' ||
+    public.order_channel_code(order_source) || '-' ||
+    to_char(created_at at time zone 'Asia/Yangon', 'DD/MM/YY') || '-' ||
+    order_code
   );
 
 -- Store checkout used to return the locally generated timestamp name instead

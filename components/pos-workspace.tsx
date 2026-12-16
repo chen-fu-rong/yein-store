@@ -982,7 +982,7 @@ function OrderCard({
   return (
     <article className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
-        <span className="min-w-0 truncate font-mono text-[11px] font-medium text-slate-400" title={order.orderNumber}>{order.orderNumber}</span>
+        <span className="min-w-0 break-all font-mono text-[11px] font-medium text-slate-500" title={order.orderNumber}>{order.orderNumber}</span>
         <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${rawStyle.badge}`}>
           <span className={`size-1.5 rounded-full ${rawStyle.dot}`} />
           {rawStyle.label}
