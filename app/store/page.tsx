@@ -17,7 +17,24 @@ export const metadata = {
     description:
       "Browse ready-made 3D printed pieces from Yein Studio, crafted in Myanmar.",
     url: "/store",
+    siteName: "Yein Studio",
+    locale: "en_US",
     type: "website",
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Yein Studio 3D printing and custom prints",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Store | Yein Studio",
+    description:
+      "Browse ready-made 3D printed pieces from Yein Studio, crafted in Myanmar.",
+    images: ["/opengraph-image"],
   },
 } as const;
 

@@ -21,7 +21,8 @@ export async function GET(request: Request) {
     .eq("id", orderId)
     .maybeSingle();
   if (orderError) {
-    return Response.json({ error: orderError.message }, { status: 500, headers: { "Cache-Control": "no-store" } });
+    console.error("Unable to load voucher order:", orderError.message);
+    return Response.json({ error: "Unable to load the voucher." }, { status: 500, headers: { "Cache-Control": "no-store" } });
   }
   if (!order || typeof order.receipt_token !== "string" || !order.receipt_token) {
     return Response.json({ error: "Voucher not found." }, { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -29,5 +30,12 @@ export async function GET(request: Request) {
 
   const destination = new URL(`/receipt/${order.id}`, request.url);
   destination.searchParams.set("token", order.receipt_token);
-  return Response.redirect(destination, 302);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: destination.toString(),
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
 }

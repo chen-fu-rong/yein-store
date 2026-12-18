@@ -32,7 +32,7 @@ function getErrorMessage(error: unknown) {
     code === "PGRST202" ||
     /function .*create_store_order.*(not found|schema cache)/i.test(message)
   ) {
-    return "Store checkout is not set up in Supabase yet. Run the migration supabase/migrations/202610140002_store_checkout_receipts.sql in the Supabase SQL Editor, then try again.";
+    return "Store checkout is not set up in Supabase yet. Run supabase/migrations/20261219090000_audit_hardening.sql in the Supabase SQL Editor, then try again.";
   }
 
   if (message.includes("INSUFFICIENT_STOCK")) {
@@ -93,6 +93,7 @@ export default function CheckoutPage() {
       .then(({ data, error: reconciliationError }) => {
         if (cancelled) return;
         if (reconciliationError) {
+          reconciliationSignatureRef.current = "";
           setCustomerInfoNotice("Live inventory could not be checked. The server will verify stock and prices again at checkout.");
           return;
         }
@@ -110,7 +111,6 @@ export default function CheckoutPage() {
             image_url: live.image_url,
           }];
         });
-        reconcileItems(reconciled);
         const changed =
           reconciled.length !== items.length ||
           reconciled.some((item) => {
@@ -121,6 +121,10 @@ export default function CheckoutPage() {
               original.quantity !== item.quantity;
           });
         if (changed) {
+          reconciliationSignatureRef.current = reconciled
+            .map((item) => `${item.id}:${item.price}:${item.quantity}`)
+            .join("|");
+          reconcileItems(reconciled);
           setCustomerInfoNotice("Your cart was updated because some items changed price, stock, or availability.");
         }
       });
@@ -149,7 +153,28 @@ export default function CheckoutPage() {
     void Promise.resolve().then(async () => {
       let savedInfo: CustomerInfo = { name: "", phone: "", address: "" };
       try {
-        const stored = window.localStorage.getItem(CUSTOMER_INFO_STORAGE_KEY);
+        let stored: string | null = null;
+        try {
+          stored = window.sessionStorage.getItem(CUSTOMER_INFO_STORAGE_KEY);
+        } catch {
+          stored = null;
+        }
+        if (!stored) {
+          try {
+            // Migrate any legacy contact details out of long-lived localStorage.
+            stored = window.localStorage.getItem(CUSTOMER_INFO_STORAGE_KEY);
+            if (stored) {
+              window.sessionStorage.setItem(CUSTOMER_INFO_STORAGE_KEY, stored);
+            }
+          } catch {
+            stored = null;
+          }
+          try {
+            window.localStorage.removeItem(CUSTOMER_INFO_STORAGE_KEY);
+          } catch {
+            // Ignore storage cleanup failures.
+          }
+        }
         if (stored) {
           const parsed: unknown = JSON.parse(stored);
           if (
@@ -239,7 +264,7 @@ export default function CheckoutPage() {
     setHasAutoFilledCustomerInfo(false);
     setCustomerInfoNotice("");
     try {
-      window.localStorage.setItem(CUSTOMER_INFO_STORAGE_KEY, JSON.stringify(nextInfo));
+      window.sessionStorage.setItem(CUSTOMER_INFO_STORAGE_KEY, JSON.stringify(nextInfo));
     } catch (storageError) {
       setCustomerInfoNotice(
         storageError instanceof Error
@@ -350,7 +375,7 @@ export default function CheckoutPage() {
       setError("");
       setCustomerInfoNotice("");
       try {
-        window.localStorage.setItem(
+        window.sessionStorage.setItem(
           CUSTOMER_INFO_STORAGE_KEY,
           JSON.stringify({
             name: customerInfo.name.trim(),
@@ -450,6 +475,7 @@ export default function CheckoutPage() {
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
+      submissionRef.current = false;
       setUploading(false);
       setPlacingOrder(false);
     }
@@ -486,7 +512,7 @@ export default function CheckoutPage() {
                     setHasAutoFilledCustomerInfo(false);
                     setCustomerInfoNotice("");
                     try {
-                      window.localStorage.removeItem(CUSTOMER_INFO_STORAGE_KEY);
+                      window.sessionStorage.removeItem(CUSTOMER_INFO_STORAGE_KEY);
                     } catch (storageError) {
                       setCustomerInfoNotice(
                         storageError instanceof Error

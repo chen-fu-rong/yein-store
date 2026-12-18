@@ -29,9 +29,6 @@ export const metadata: Metadata = {
     "FDM printing",
     "3D printed products",
   ],
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     title: "Yein Studio | 3D Printing & Custom Prints",
     description:

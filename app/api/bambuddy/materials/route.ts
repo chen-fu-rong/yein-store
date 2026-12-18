@@ -18,8 +18,8 @@ function finiteNumber(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-export async function GET() {
-  const { supabase, error } = await getAdminClient();
+export async function GET(request: Request) {
+  const { supabase, error } = await getAdminClient(request);
   if (error) {
     return Response.json({ ok: false, error: error.message }, {
       status: error.status,

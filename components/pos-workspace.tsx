@@ -112,17 +112,6 @@ type Spool = {
   isLowStock?: boolean;
 };
 
-type UnlinkedPrintRun = {
-  id: string;
-  filename: string;
-  status: string;
-  actual_grams: number;
-  filament_cost: number;
-  power_wear_cost: number;
-  duration_sec: number;
-  created_at: string;
-};
-
 type PrintRunHistoryItem = {
   id: string;
   order_id: string | null;
@@ -286,14 +275,14 @@ function toDateTimeLocalValue(date: Date) {
 }
 
 function getPaymentStatusMeta(status: Order["paymentStatus"], paidAmount: number, total: number) {
+  if (status === "rejected") {
+    return { label: "Payment rejected", className: "bg-rose-50 text-rose-700 ring-rose-200" };
+  }
   if (status === "verified" || (total > 0 && paidAmount >= total)) {
     return { label: "Paid in full", className: "bg-emerald-50 text-emerald-700 ring-emerald-200" };
   }
-  if (status === "deposit_paid" || (paidAmount > 0 && paidAmount < total)) {
+  if (status === "deposit_paid" || paidAmount > 0) {
     return { label: "Half paid / deposit", className: "bg-amber-50 text-amber-800 ring-amber-200" };
-  }
-  if (status === "rejected") {
-    return { label: "Payment rejected", className: "bg-rose-50 text-rose-700 ring-rose-200" };
   }
   return { label: "Not paid yet", className: "bg-slate-100 text-slate-700 ring-slate-200" };
 }
@@ -481,42 +470,6 @@ function parseOrders(value: unknown): Order[] {
           : "pending",
       payments,
     }];
-  });
-}
-
-function parseUnlinkedPrintRuns(value: unknown): UnlinkedPrintRun[] {
-  if (!Array.isArray(value)) throw new Error("The unlinked print list returned an unexpected response.");
-  return value.map((entry) => {
-    if (typeof entry !== "object" || entry === null) {
-      throw new Error("The unlinked print list contains an invalid run.");
-    }
-    const run = entry as Record<string, unknown>;
-    const actualGrams = numericValue(run.actual_grams);
-    const filamentCost = numericValue(run.filament_cost);
-    const powerWearCost = numericValue(run.power_wear_cost);
-    const duration = numericValue(run.duration_sec);
-    if (
-      typeof run.id !== "string" ||
-      typeof run.filename !== "string" ||
-      typeof run.status !== "string" ||
-      typeof run.created_at !== "string" ||
-      actualGrams === null ||
-      filamentCost === null ||
-      powerWearCost === null ||
-      duration === null
-    ) {
-      throw new Error("The unlinked print list contains an invalid run.");
-    }
-    return {
-      id: run.id,
-      filename: run.filename,
-      status: run.status,
-      actual_grams: actualGrams,
-      filament_cost: filamentCost,
-      power_wear_cost: powerWearCost,
-      duration_sec: duration,
-      created_at: run.created_at,
-    };
   });
 }
 
@@ -812,7 +765,7 @@ function PricingCalculator({
             <dd className="font-medium text-slate-800">{formatMMK(SETUP_FEE)}</dd>
           </div>
           <div className="border-t border-slate-200 pt-2.5 text-xs text-slate-400">
-            Includes 10% failure buffer and 2Ã— markup
+            Includes 10% failure buffer and 2× markup
           </div>
         </dl>
       </details>
@@ -1122,7 +1075,7 @@ function OrderCard({
           {advanceLabel}
         </button>
       ) : null}
-      {!isOnline && (order.documentType === "quotation" || order.status === "Completed") ? (
+      {order.documentType === "quotation" || order.rawStatus === "completed" || order.rawStatus === "shipped" ? (
         <button
           type="button"
           onClick={() => onArchive(order.id)}
@@ -1570,7 +1523,6 @@ export function POSWorkspace() {
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState("");
   const [newOrderNotice, setNewOrderNotice] = useState("");
-  const [unlinkedPrints, setUnlinkedPrints] = useState<UnlinkedPrintRun[]>([]);
   const [printHistory, setPrintHistory] = useState<PrintRunHistoryItem[]>([]);
   const [printHistoryLoading, setPrintHistoryLoading] = useState(false);
   const [printHistoryError, setPrintHistoryError] = useState("");
@@ -1582,9 +1534,6 @@ export function POSWorkspace() {
   const [selectedHistoryIds, setSelectedHistoryIds] = useState<Record<string, boolean>>({});
   const [historyLinkTarget, setHistoryLinkTarget] = useState("");
   const [syncHealth, setSyncHealth] = useState<SyncHealth | null>(null);
-  const [syncError, setSyncError] = useState("");
-  const [syncBusyId, setSyncBusyId] = useState<string | null>(null);
-  const [linkTargets, setLinkTargets] = useState<Record<string, string>>({});
   const [syncNow, setSyncNow] = useState(0);
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [signOutError, setSignOutError] = useState("");
@@ -1600,6 +1549,7 @@ export function POSWorkspace() {
     actualCost: "0",
   });
   const [orderEditBusy, setOrderEditBusy] = useState(false);
+  const [orderEditError, setOrderEditError] = useState("");
   const [paymentDraft, setPaymentDraft] = useState<{
     orderId: string;
     orderCode: string;
@@ -1611,6 +1561,7 @@ export function POSWorkspace() {
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentError, setPaymentError] = useState("");
   const noticeTimeout = useRef<number | null>(null);
+  const printHistoryRequestId = useRef(0);
 
   function toggleSidebar() {
     setSidebarCollapsed((collapsed) => {
@@ -1681,6 +1632,7 @@ export function POSWorkspace() {
 
 
   const refreshPrintHistory = useCallback(async () => {
+    const requestId = ++printHistoryRequestId.current;
     setPrintHistoryLoading(true);
     setPrintHistoryError("");
     try {
@@ -1692,6 +1644,7 @@ export function POSWorkspace() {
       });
       const response = await fetch(`/api/admin/print-runs?${params.toString()}`, { cache: "no-store" });
       const result = await readApiResponse(response);
+      if (requestId !== printHistoryRequestId.current) return;
       const payload = result as { runs?: unknown };
       const runs = Array.isArray(payload.runs) ? (payload.runs as PrintRunHistoryItem[]) : [];
       setPrintHistory(runs);
@@ -1704,42 +1657,25 @@ export function POSWorkspace() {
       );
       setSelectedPrintRunId((current) => (current && runs.some((run) => run.id === current) ? current : runs[0]?.id ?? null));
     } catch (error) {
-      setPrintHistoryError(error instanceof Error ? error.message : "Unable to load print history.");
+      if (requestId === printHistoryRequestId.current) {
+        setPrintHistoryError(error instanceof Error ? error.message : "Unable to load print history.");
+      }
     } finally {
-      setPrintHistoryLoading(false);
+      if (requestId === printHistoryRequestId.current) setPrintHistoryLoading(false);
     }
   }, [printHistoryPeriod, printHistoryQuery, printHistoryStatus]);
   const refreshStudioSync = useCallback(async () => {
     if (!supabase) return;
 
     try {
-      const [runsResult, healthResult] = await Promise.all([
-        supabase
-          .from("print_runs")
-          .select("id, filename, status, actual_grams, filament_cost, power_wear_cost, duration_sec, created_at")
-          .is("order_id", null)
-          .eq("is_internal", false)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("sync_health")
-          .select("last_synced_at, printer_online, last_archive_time")
-          .eq("source", "bambuddy")
-          .maybeSingle(),
-      ]);
-
-      if (runsResult.error) {
-        setSyncError(runsResult.error.message);
-      } else {
-        setUnlinkedPrints(parseUnlinkedPrintRuns(runsResult.data));
-        setSyncError("");
-      }
-      if (healthResult.error) {
-        setSyncError(healthResult.error.message);
-      } else {
-        setSyncHealth(healthResult.data);
-      }
-    } catch (error) {
-      setSyncError(error instanceof Error ? error.message : "Unable to load studio sync status.");
+      const { data, error } = await supabase
+        .from("sync_health")
+        .select("last_synced_at, printer_online, last_archive_time")
+        .eq("source", "bambuddy")
+        .maybeSingle();
+      if (!error) setSyncHealth(data);
+    } catch {
+      // Keep the last known sync snapshot; stale detection hides it after 20 minutes.
     }
     setSyncNow(Date.now());
   }, []);
@@ -1777,7 +1713,7 @@ export function POSWorkspace() {
     if (activeView !== "history") return;
     const timer = window.setTimeout(() => {
       void refreshPrintHistory();
-    }, 0);
+    }, 250);
     return () => window.clearTimeout(timer);
   }, [activeView, refreshPrintHistory]);
 
@@ -1794,10 +1730,13 @@ export function POSWorkspace() {
           typeof newOrder.customer_name === "string" && newOrder.customer_name.trim()
             ? newOrder.customer_name.trim()
             : "a customer";
-        setNewOrderNotice(`ðŸ”” New store order received from ${customerName}!`);
+        setNewOrderNotice(`🔔 New store order received from ${customerName}!`);
         playOrderNotificationChime();
         if (noticeTimeout.current !== null) window.clearTimeout(noticeTimeout.current);
-        noticeTimeout.current = window.setTimeout(() => setNewOrderNotice(""), 8_000);
+        noticeTimeout.current = window.setTimeout(() => {
+          noticeTimeout.current = null;
+          setNewOrderNotice("");
+        }, 8_000);
       })
       .subscribe((status, error) => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
@@ -1806,7 +1745,10 @@ export function POSWorkspace() {
       });
 
     return () => {
-      if (noticeTimeout.current !== null) window.clearTimeout(noticeTimeout.current);
+      if (noticeTimeout.current !== null) {
+        window.clearTimeout(noticeTimeout.current);
+        noticeTimeout.current = null;
+      }
       void client.removeChannel(channel);
     };
   }, []);
@@ -1995,6 +1937,7 @@ export function POSWorkspace() {
         extraCost: parsedExtraCost,
         purgeGrams: parsedPurgeGrams,
         needs3DPrinting: true,
+        productionCost: (materialCost + timeCost + SETUP_FEE) * FAIL_RATE,
       },
     ]);
     setOrderComplete(false);
@@ -2239,9 +2182,11 @@ export function POSWorkspace() {
     setOrderBusy(true);
     setOrderError("");
     try {
-      const productionCost = cart.some((item) => item.kind === "custom")
-        ? (materialCost + timeCost + SETUP_FEE) * FAIL_RATE
-        : 0;
+      const productionCost = cart.reduce(
+        (total, item) =>
+          total + (item.kind === "custom" ? (item.productionCost ?? 0) * item.quantity : 0),
+        0,
+      );
       const extraCostTotal = cart.reduce(
         (total, item) => total + ((item.extraCost ?? 0) * item.quantity),
         0,
@@ -2433,29 +2378,43 @@ export function POSWorkspace() {
       headers,
       body: JSON.stringify({ orderId: order.id, items: productItems }),
     });
-    const result = (await response.json()) as { error?: string };
+    const result = (await response.json().catch(() => ({}))) as { error?: string };
     if (!response.ok) throw new Error(result.error || "Unable to verify payment and deduct stock.");
+    notifyGoogleSheetsSync();
     await refreshOrderBoard();
   }
 
   async function rejectOnlinePayment(order: Order) {
     if (!supabase) throw new Error("Supabase is not configured.");
-    const { error } = await supabase
-      .from("orders")
-      .update({ payment_status: "rejected" })
-      .eq("id", order.id);
+    let { error } = await supabase.rpc("reject_store_order_payment", {
+      p_order_id: order.id,
+    });
+    if (
+      error &&
+      /could not find the function|could not find function|schema cache|function public\.reject_store_order_payment/i.test(error.message)
+    ) {
+      ({ error } = await supabase
+        .from("orders")
+        .update({ payment_status: "rejected" })
+        .eq("id", order.id)
+        .eq("payment_status", "pending"));
+    }
     if (error) throw new Error(error.message);
+    notifyGoogleSheetsSync();
     await refreshOrderBoard();
   }
 
   async function openPaymentSlip(order: Order) {
     if (!order.paymentSlipUrl) return;
+    const headers = await authenticateAdminRequest();
     const response = await fetch("/api/admin/payment-slips", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      headers,
+      cache: "no-store",
       body: JSON.stringify({ path: order.paymentSlipUrl }),
     });
-    const result = (await response.json()) as { url?: string; error?: string };
+    const result = (await response.json().catch(() => ({}))) as { url?: string; error?: string };
     if (!response.ok || typeof result.url !== "string") {
       throw new Error(result.error || "Unable to open payment slip.");
     }
@@ -2463,6 +2422,10 @@ export function POSWorkspace() {
   }
 
   async function archiveOrder(orderId: string) {
+    const order = orders.find((entry) => entry.id === orderId);
+    if (!window.confirm(
+      `Archive ${order?.orderCode ?? "this order"}? It will be hidden from the active order board.`,
+    )) return;
     if (!supabase) {
       setOrdersError("Supabase is not configured. The order could not be archived.");
       return;
@@ -2576,6 +2539,7 @@ export function POSWorkspace() {
 
   function openOrderEdit(order: Order) {
     setEditingOrder(order);
+    setOrderEditError("");
     setOrderEditForm({
       customerName: order.customer,
       customerPhone: order.customerPhone,
@@ -2595,23 +2559,23 @@ export function POSWorkspace() {
     const actualCost = Number(orderEditForm.actualCost);
     const newTotal = editingOrder.subtotal - (Number.isFinite(discount) ? discount : -1);
     if (!orderEditForm.customerName.trim()) {
-      setOrdersError("Customer name is required.");
+      setOrderEditError("Customer name is required.");
       return;
     }
     if (!Number.isFinite(discount) || discount < 0 || discount > editingOrder.subtotal) {
-      setOrdersError(`Discount must be between 0 and ${formatMMK(editingOrder.subtotal)}.`);
+      setOrderEditError(`Discount must be between 0 and ${formatMMK(editingOrder.subtotal)}.`);
       return;
     }
     if (!Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > newTotal) {
-      setOrdersError(`Paid amount must be between 0 and ${formatMMK(Math.max(0, newTotal))}.`);
+      setOrderEditError(`Paid amount must be between 0 and ${formatMMK(Math.max(0, newTotal))}.`);
       return;
     }
     if (!Number.isFinite(actualCost) || actualCost < 0) {
-      setOrdersError("Actual cost must be 0 or more.");
+      setOrderEditError("Actual cost must be 0 or more.");
       return;
     }
     setOrderEditBusy(true);
-    setOrdersError("");
+    setOrderEditError("");
     try {
       const editPayload = {
         p_order_id: editingOrder.id,
@@ -2636,7 +2600,7 @@ export function POSWorkspace() {
       setEditingOrder(null);
       await refreshOrderBoard();
     } catch (error) {
-      setOrdersError(error instanceof Error ? error.message : "Unable to update the order.");
+      setOrderEditError(error instanceof Error ? error.message : "Unable to update the order.");
     } finally {
       setOrderEditBusy(false);
     }
@@ -2650,7 +2614,6 @@ export function POSWorkspace() {
       setOrdersError("Supabase is not configured. The order could not be deleted.");
       return;
     }
-    setOrdersLoading(true);
     setOrdersError("");
     try {
       const { error } = await supabase.rpc("delete_pos_order", { p_order_id: order.id });
@@ -2727,25 +2690,6 @@ export function POSWorkspace() {
     setSelectedHistoryIds({});
   }
 
-  async function deletePrintRun(run: UnlinkedPrintRun) {
-    if (!window.confirm(`Delete print run "${run.filename}"? This also removes its waste/cost from P&L totals.`)) return;
-    if (!supabase) {
-      setSyncError("Supabase is not configured. The print run could not be deleted.");
-      return;
-    }
-    setSyncBusyId(run.id);
-    setSyncError("");
-    try {
-      const { error } = await supabase.rpc("delete_print_run", { p_run_id: run.id });
-      if (error) throw error;
-      await refreshStudioSync();
-    } catch (error) {
-      setSyncError(error instanceof Error ? error.message : "Unable to delete the print run.");
-    } finally {
-      setSyncBusyId(null);
-    }
-  }
-
   async function copyVoucherLink() {
     if (!createdOrder) return;
     try {
@@ -2777,37 +2721,6 @@ export function POSWorkspace() {
       setShareStatus("Burmese customer message copied.");
     } catch {
       setShareStatus("Could not access the clipboard. Please copy the message manually.");
-    }
-  }
-
-  async function updateUnlinkedRun(runId: string, values: { order_id: string } | { is_internal: true }) {
-    if (!supabase) {
-      setSyncError("Supabase is not configured. Print tracking could not be updated.");
-      return;
-    }
-    setSyncBusyId(runId);
-    setSyncError("");
-    try {
-      if ("order_id" in values) {
-        const response = await fetch("/api/admin/print-runs", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: runId, order_id: values.order_id }),
-        });
-        await readApiResponse(response);
-      } else {
-        const { error } = await supabase
-          .from("print_runs")
-          .update({ is_internal: true, updated_at: new Date().toISOString() })
-          .eq("id", runId);
-        if (error) throw error;
-      }
-      await refreshStudioSync();
-      await refreshOrderBoard();
-    } catch (error) {
-      setSyncError(error instanceof Error ? error.message : "Unable to update print tracking.");
-    } finally {
-      setSyncBusyId(null);
     }
   }
 
@@ -3607,7 +3520,7 @@ export function POSWorkspace() {
                             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                               <div className="flex items-center gap-2">
                                 <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Stock</span>
-                                <button type="button" aria-label={`Decrease ${product.name} stock`} disabled={product.stock === 0 || busyProductId === product.id} onClick={() => void changeStock(product, product.stock - 1)} className="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-40">?</button>
+                                <button type="button" aria-label={`Decrease ${product.name} stock`} disabled={product.stock === 0 || busyProductId === product.id} onClick={() => void changeStock(product, product.stock - 1)} className="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-40">−</button>
                                 <span className="w-8 text-center text-sm font-semibold tabular-nums text-slate-900">{product.stock}</span>
                                 <button type="button" aria-label={`Increase ${product.name} stock`} disabled={busyProductId === product.id} onClick={() => void changeStock(product, product.stock + 1)} className="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-700">+</button>
                               </div>
@@ -3642,7 +3555,7 @@ export function POSWorkspace() {
                             <td className="whitespace-nowrap py-3 pr-3 font-medium">{formatMMK(product.price)}</td>
                             <td className="py-3 pr-3">
                               <div className="flex items-center gap-2">
-                                <button type="button" aria-label={`Decrease ${product.name} stock`} disabled={product.stock === 0 || busyProductId === product.id} onClick={() => void changeStock(product, product.stock - 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40">?</button>
+                                <button type="button" aria-label={`Decrease ${product.name} stock`} disabled={product.stock === 0 || busyProductId === product.id} onClick={() => void changeStock(product, product.stock - 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40">−</button>
                                 <span className="w-8 text-center font-semibold">{product.stock}</span>
                                 <button type="button" aria-label={`Increase ${product.name} stock`} disabled={busyProductId === product.id} onClick={() => void changeStock(product, product.stock + 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200">+</button>
                               </div>
@@ -4015,6 +3928,7 @@ export function POSWorkspace() {
                   Payment status auto-updates: 0 = Not paid yet, partial = Half paid / deposit, full = Paid in full. If the customer pays later, enter the new total paid amount here and save. Actual cost is used by P&L/net profit.
                 </p>
               </div>
+              {orderEditError ? <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{orderEditError}</p> : null}
               <div className="mt-5 flex justify-end gap-2">
                 <button type="button" onClick={() => setEditingOrder(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
                 <button type="button" disabled={orderEditBusy} onClick={() => void saveOrderEdit()} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">

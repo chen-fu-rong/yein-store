@@ -32,8 +32,11 @@ function formatMMK(value: number) {
 }
 
 function getPaymentStatusLabel(status: string | undefined, paidAmount: number, balanceDue: number) {
-  if (status === "deposit_paid" || (paidAmount > 0 && balanceDue > 0)) return "DEPOSIT PAID";
+  if (status === "rejected") return "PAYMENT REJECTED";
+  if (paidAmount > 0 && balanceDue <= 0) return "PAID IN FULL";
+  if (status === "deposit_paid" || paidAmount > 0) return "DEPOSIT PAID";
   if (status === "verified") return "PAID IN FULL";
+  if (status === "pending") return "PENDING VERIFICATION";
   return "PENDING VERIFICATION";
 }
 
@@ -62,14 +65,17 @@ export function StudioVoucher({
   const hasDepositRequest =
     isQuotation && requestedDeposit > 0 && requestedDeposit < total && !isFullyPaid;
   const depositPercent = total > 0 ? Math.min(100, Math.round((requestedDeposit / total) * 100)) : 0;
+  const isRejected = paymentStatus === "rejected";
   const statusLabel = isQuotation
-    ? isFullyPaid
-      ? "PAID IN FULL"
-      : paidAmount > 0
-        ? "DEPOSIT PAID"
-        : hasDepositRequest
-          ? "DEPOSIT REQUESTED"
-          : "QUOTATION"
+    ? isRejected
+      ? "PAYMENT REJECTED"
+      : isFullyPaid
+        ? "PAID IN FULL"
+        : paidAmount > 0
+          ? "DEPOSIT PAID"
+          : hasDepositRequest
+            ? "DEPOSIT REQUESTED"
+            : "QUOTATION"
     : getPaymentStatusLabel(paymentStatus, paidAmount, balanceDue);
   const primaryLabel = isFullyPaid
     ? "Paid"
@@ -93,16 +99,20 @@ export function StudioVoucher({
         ? Math.max(total - requestedDeposit, 0)
         : 0;
   const statusStyles = isQuotation
-    ? isFullyPaid
-      ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/25 print:bg-emerald-50 print:text-emerald-800 print:ring-emerald-200"
-      : paidAmount > 0 || hasDepositRequest
-        ? "bg-amber-500/15 text-amber-300 ring-amber-500/25 print:bg-amber-50 print:text-amber-800 print:ring-amber-200"
-        : "bg-indigo-500/15 text-indigo-300 ring-indigo-500/25 print:bg-indigo-50 print:text-indigo-800 print:ring-indigo-200"
-    : statusLabel === "PAID IN FULL"
-      ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/25 print:bg-emerald-50 print:text-emerald-800 print:ring-emerald-200"
-      : statusLabel === "DEPOSIT PAID"
-        ? "bg-amber-500/15 text-amber-300 ring-amber-500/25 print:bg-amber-50 print:text-amber-800 print:ring-amber-200"
-        : "bg-white/5 text-zinc-300 ring-white/10 print:bg-slate-100 print:text-slate-700 print:ring-slate-200";
+    ? isRejected
+      ? "bg-rose-500/15 text-rose-300 ring-rose-500/25 print:bg-rose-50 print:text-rose-800 print:ring-rose-200"
+      : isFullyPaid
+        ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/25 print:bg-emerald-50 print:text-emerald-800 print:ring-emerald-200"
+        : paidAmount > 0 || hasDepositRequest
+          ? "bg-amber-500/15 text-amber-300 ring-amber-500/25 print:bg-amber-50 print:text-amber-800 print:ring-amber-200"
+          : "bg-indigo-500/15 text-indigo-300 ring-indigo-500/25 print:bg-indigo-50 print:text-indigo-800 print:ring-indigo-200"
+    : isRejected
+      ? "bg-rose-500/15 text-rose-300 ring-rose-500/25 print:bg-rose-50 print:text-rose-800 print:ring-rose-200"
+      : statusLabel === "PAID IN FULL"
+        ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/25 print:bg-emerald-50 print:text-emerald-800 print:ring-emerald-200"
+        : statusLabel === "DEPOSIT PAID"
+          ? "bg-amber-500/15 text-amber-300 ring-amber-500/25 print:bg-amber-50 print:text-amber-800 print:ring-amber-200"
+          : "bg-white/5 text-zinc-300 ring-white/10 print:bg-slate-100 print:text-slate-700 print:ring-slate-200";
 
   return (
     <article className="studio-voucher mx-auto w-full max-w-4xl rounded-2xl border border-white/10 bg-[#111114] p-6 text-zinc-100 sm:p-8 print:max-w-none print:rounded-none print:border-0 print:bg-white print:p-0 print:text-slate-900 print:shadow-none">
@@ -253,7 +263,7 @@ export function StudioVoucher({
 
       <footer className="mt-6 border-t border-dashed border-white/15 pt-3 text-center text-[10px] leading-4 text-zinc-500 print:border-slate-300 print:text-slate-500">
         {isQuotation
-          ? "Quotation valid for 7 days. A 50% deposit is required to confirm custom 3D print production."
+          ? "Quotation valid for 7 days. The requested deposit shown above confirms custom 3D print production."
           : "Thank you for choosing YEIN STUDIO. Please retain this voucher for pickup or delivery verification."}
       </footer>
     </article>

@@ -1,9 +1,16 @@
-﻿import { createPublicClient } from "@/lib/supabase/server";
+﻿import type { Metadata } from "next";
+import { createPublicClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import Image from "next/image";
 import { PrintQuoteCalculator } from "@/components/print-quote-calculator";
 
 export const revalidate = 60;
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 type Product = {
   id: string;

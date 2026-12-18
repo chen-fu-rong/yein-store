@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { brandMarkPaths, brandMarkViewBox } from "@/lib/brand-mark";
 
-export const alt = "Yein Store — 3D Printing & Custom Prints";
+export const alt = "Yein Studio — 3D Printing & Custom Prints";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -49,7 +49,7 @@ export default function OpenGraphImage() {
               letterSpacing: "-0.04em",
             }}
           >
-            Yein Store
+            Yein Studio
           </div>
           <div
             style={{

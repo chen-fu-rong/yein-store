@@ -180,6 +180,28 @@ function formatYangonDate(value: string) {
   }).format(new Date(value))} MMT`;
 }
 
+type QueryResult<T> = {
+  data: T[] | null;
+  error: { message: string } | null;
+};
+
+const REPORT_PAGE_SIZE = 1000;
+
+async function fetchAllReportRows<T>(
+  label: string,
+  buildQuery: (from: number, to: number) => PromiseLike<QueryResult<T>>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += REPORT_PAGE_SIZE) {
+    const { data, error } = await buildQuery(from, from + REPORT_PAGE_SIZE - 1);
+    if (error) throw new Error(`Unable to load report ${label}: ${error.message}`);
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length < REPORT_PAGE_SIZE) break;
+  }
+  return rows;
+}
+
 export async function buildStudioReport(
   supabase: SupabaseClient,
   options: StudioReportOptions = {},
@@ -190,48 +212,84 @@ export async function buildStudioReport(
   );
   const range = getReportRange(normalizedOptions);
 
-  let ordersQuery = supabase
-    .from("orders")
-    .select("id, order_code, created_at, customer_name, customer_phone, customer_address, customer_handle, order_source, status, payment_status, document_type, quotation_status, subtotal, discount_amount, total, paid_amount, balance_due, actual_cost, net_profit, extra_cost")
-    .order("created_at", { ascending: false });
-  if (range.start) ordersQuery = ordersQuery.gte("created_at", range.start);
-  if (range.end) ordersQuery = ordersQuery.lt("created_at", range.end);
+  type OrderRow = {
+    id: string;
+    order_code: string | null;
+    created_at: string;
+    customer_name: string | null;
+    customer_phone: string | null;
+    customer_address: string | null;
+    customer_handle: string | null;
+    order_source: string | null;
+    status: string;
+    payment_status: string;
+    document_type: string | null;
+    quotation_status: string | null;
+    subtotal: number | string | null;
+    discount_amount: number | string | null;
+    total: number | string | null;
+    paid_amount: number | string | null;
+    balance_due: number | string | null;
+    actual_cost: number | string | null;
+    net_profit: number | string | null;
+    extra_cost: number | string | null;
+  };
+  type ExpenseRow = {
+    id: string;
+    expense_date: string;
+    category: string;
+    title: string;
+    vendor: string | null;
+    amount_mmk: number | string | null;
+    include_in_pnl: boolean | null;
+    notes: string | null;
+  };
 
-  let runsQuery = supabase
-    .from("print_runs")
-    .select("status, filament_cost, power_wear_cost, exclude_from_pnl");
-  if (range.start) runsQuery = runsQuery.gte("created_at", range.start);
-  if (range.end) runsQuery = runsQuery.lt("created_at", range.end);
-
-  let expensesQuery = supabase
-    .from("studio_expenses")
-    .select("id, expense_date, category, title, vendor, amount_mmk, include_in_pnl, notes")
-    .order("expense_date", { ascending: false })
-    .order("created_at", { ascending: false });
-  if (range.expenseStart) expensesQuery = expensesQuery.gte("expense_date", range.expenseStart);
-  if (range.expenseEnd) expensesQuery = expensesQuery.lt("expense_date", range.expenseEnd);
-
-  const [ordersResult, runsResult, expensesResult] = await Promise.all([
-    ordersQuery,
-    runsQuery,
-    expensesQuery,
+  const [orderRows, runRows, expenseRows] = await Promise.all([
+    fetchAllReportRows<OrderRow>("orders", (from, to) => {
+      let query = supabase
+        .from("orders")
+        .select("id, order_code, created_at, customer_name, customer_phone, customer_address, customer_handle, order_source, status, payment_status, document_type, quotation_status, subtotal, discount_amount, total, paid_amount, balance_due, actual_cost, net_profit, extra_cost")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false });
+      if (range.start) query = query.gte("created_at", range.start);
+      if (range.end) query = query.lt("created_at", range.end);
+      return query.range(from, to) as unknown as PromiseLike<QueryResult<OrderRow>>;
+    }),
+    fetchAllReportRows<ReportRun & { id: string }>("print runs", (from, to) => {
+      let query = supabase
+        .from("print_runs")
+        .select("id, status, filament_cost, power_wear_cost, exclude_from_pnl")
+        .order("id", { ascending: true });
+      if (range.start) query = query.gte("created_at", range.start);
+      if (range.end) query = query.lt("created_at", range.end);
+      return query.range(from, to) as unknown as PromiseLike<QueryResult<ReportRun & { id: string }>>;
+    }),
+    fetchAllReportRows<ExpenseRow>("expenses", (from, to) => {
+      let query = supabase
+        .from("studio_expenses")
+        .select("id, expense_date, category, title, vendor, amount_mmk, include_in_pnl, notes")
+        .order("expense_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false });
+      if (range.expenseStart) query = query.gte("expense_date", range.expenseStart);
+      if (range.expenseEnd) query = query.lt("expense_date", range.expenseEnd);
+      return query.range(from, to) as unknown as PromiseLike<QueryResult<ExpenseRow>>;
+    }),
   ]);
-  if (ordersResult.error) throw new Error(`Unable to load report orders: ${ordersResult.error.message}`);
-  if (runsResult.error) throw new Error(`Unable to load report print runs: ${runsResult.error.message}`);
-  if (expensesResult.error) throw new Error(`Unable to load report expenses: ${expensesResult.error.message}`);
 
-  const orders = (ordersResult.data ?? []).map((row): ReportOrder => ({
-    id: row.id,
-    order_code: row.order_code ?? "",
-    created_at: row.created_at,
-    created_at_mmt: formatYangonDate(row.created_at),
-    customer_name: row.customer_name ?? "",
-    customer_phone: row.customer_phone ?? "",
-    customer_address: row.customer_address ?? "",
-    customer_handle: row.customer_handle ?? "",
-    order_source: row.order_source ?? "website",
-    status: row.status,
-    payment_status: row.payment_status,
+  const orders = orderRows.map((row): ReportOrder => ({
+    id: String(row.id ?? ""),
+    order_code: typeof row.order_code === "string" ? row.order_code : "",
+    created_at: String(row.created_at ?? ""),
+    created_at_mmt: formatYangonDate(String(row.created_at ?? "")),
+    customer_name: typeof row.customer_name === "string" ? row.customer_name : "",
+    customer_phone: typeof row.customer_phone === "string" ? row.customer_phone : "",
+    customer_address: typeof row.customer_address === "string" ? row.customer_address : "",
+    customer_handle: typeof row.customer_handle === "string" ? row.customer_handle : "",
+    order_source: typeof row.order_source === "string" && row.order_source ? row.order_source : "website",
+    status: String(row.status ?? "pending"),
+    payment_status: String(row.payment_status ?? "pending"),
     document_type: row.document_type === "quotation" ? "quotation" : "receipt",
     quotation_status: typeof row.quotation_status === "string" ? row.quotation_status : null,
     subtotal: numberValue(row.subtotal),
@@ -242,19 +300,19 @@ export async function buildStudioReport(
     actual_cost: numberValue(row.actual_cost),
     net_profit: numberValue(row.net_profit),
   }));
-  const runs = ((runsResult.data ?? []) as ReportRun[]).filter((run) => run.exclude_from_pnl !== true);
-  const expenses = (expensesResult.data ?? []).map((row): ReportExpense => ({
-    id: row.id,
-    expense_date: row.expense_date,
-    category: row.category,
-    title: row.title,
-    vendor: row.vendor ?? "",
+  const runs = runRows.filter((run) => run.exclude_from_pnl !== true);
+  const expenses = expenseRows.map((row): ReportExpense => ({
+    id: String(row.id ?? ""),
+    expense_date: String(row.expense_date ?? ""),
+    category: String(row.category ?? ""),
+    title: String(row.title ?? ""),
+    vendor: typeof row.vendor === "string" ? row.vendor : "",
     amount_mmk: numberValue(row.amount_mmk),
-    include_in_pnl: row.include_in_pnl,
-    notes: row.notes ?? "",
+    include_in_pnl: row.include_in_pnl === true,
+    notes: typeof row.notes === "string" ? row.notes : "",
   }));
 
-  const eligibleOrders = ordersResult.data?.filter((order) => {
+  const eligibleOrders = orderRows.filter((order) => {
     if (order.status === "cancelled" || order.payment_status === "rejected") return false;
     // A quotation is not a sale until the customer commits (deposit paid =
     // confirmed, or fully paid/converted). Draft, open, expired, and cancelled
@@ -267,7 +325,7 @@ export async function buildStudioReport(
       return quoteStatus === "confirmed" || quoteStatus === "converted";
     }
     return true;
-  }) ?? [];
+  });
   const totalRevenue = eligibleOrders.reduce((sum, order) => sum + numberValue(order.total), 0);
   const totalCollected = eligibleOrders.reduce((sum, order) => sum + numberValue(order.paid_amount), 0);
   const totalOutstanding = eligibleOrders.reduce((sum, order) => {
@@ -291,8 +349,12 @@ export async function buildStudioReport(
   const grossProfit = totalRevenue - totalFilamentCost - totalPowerWearCost - totalExtraCost;
   const bySourceMap = new Map<string, ReportOrderSource>();
   for (const order of eligibleOrders) {
-    const existing = bySourceMap.get(order.order_source) ?? {
-      source: order.order_source,
+    const source =
+      typeof order.order_source === "string" && order.order_source
+        ? order.order_source
+        : "website";
+    const existing = bySourceMap.get(source) ?? {
+      source,
       order_count: 0,
       revenue: 0,
       net_profit: 0,
@@ -300,7 +362,7 @@ export async function buildStudioReport(
     existing.order_count += 1;
     existing.revenue += numberValue(order.total);
     existing.net_profit += numberValue(order.net_profit);
-    bySourceMap.set(order.order_source, existing);
+    bySourceMap.set(source, existing);
   }
   const categoryMap = new Map<string, ReportExpenseCategory>();
   for (const expense of operatingExpenses) {

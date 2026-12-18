@@ -62,8 +62,9 @@ function isReceiptOrder(value: unknown): value is {
   customer_phone: string;
   customer_address: string;
   payment_status: string;
-  payment_method: string;
-  payment_slip_url: string;
+  status: string;
+  payment_method: string | null;
+  payment_slip_url: string | null;
   total: number;
   order_items: { name: string; quantity: number; unit_price: number }[];
 } {
@@ -75,8 +76,13 @@ function isReceiptOrder(value: unknown): value is {
     typeof value.customer_phone === "string" &&
     typeof value.customer_address === "string" &&
     typeof value.payment_status === "string" &&
-    typeof value.payment_method === "string" &&
-    typeof value.payment_slip_url === "string" &&
+    typeof value.status === "string" &&
+    (value.payment_method === undefined ||
+      value.payment_method === null ||
+      typeof value.payment_method === "string") &&
+    (value.payment_slip_url === undefined ||
+      value.payment_slip_url === null ||
+      typeof value.payment_slip_url === "string") &&
     typeof value.total === "number" &&
     Number.isFinite(value.total) &&
     Array.isArray(value.order_items) &&
@@ -90,6 +96,28 @@ function isReceiptOrder(value: unknown): value is {
         Number.isFinite(item.unit_price),
     )
   );
+}
+
+const NOTIFICATION_WINDOW_MS = 5 * 60 * 1000;
+const MAX_TRACKED_NOTIFICATIONS = 500;
+const recentNotifications = new Map<string, number>();
+
+function reserveNotificationSlot(orderId: string) {
+  const now = Date.now();
+  for (const [key, sentAt] of recentNotifications) {
+    if (now - sentAt > NOTIFICATION_WINDOW_MS) recentNotifications.delete(key);
+  }
+  if (recentNotifications.has(orderId)) return false;
+  if (recentNotifications.size >= MAX_TRACKED_NOTIFICATIONS) {
+    const oldest = recentNotifications.keys().next().value;
+    if (oldest !== undefined) recentNotifications.delete(oldest);
+  }
+  recentNotifications.set(orderId, now);
+  return true;
+}
+
+function releaseNotificationSlot(orderId: string) {
+  recentNotifications.delete(orderId);
 }
 
 export async function POST(request: Request) {
@@ -144,6 +172,9 @@ export async function POST(request: Request) {
   ) {
     return Response.json({ ok: false, error: "Store order was not found." }, { status: 404 });
   }
+  if (receipt.payment_status !== "pending" || receipt.status === "cancelled") {
+    return Response.json({ ok: false, error: "Only pending orders can trigger a notification." }, { status: 409 });
+  }
   const requestedItemLines = requestedItems
     .map((item) => `${item.name}\u0000${item.quantity}\u0000${item.unitPrice}`)
     .sort();
@@ -155,13 +186,16 @@ export async function POST(request: Request) {
     body.customerPhone !== receipt.customer_phone ||
     body.customerAddress !== receipt.customer_address ||
     body.total !== receipt.total ||
-    body.paymentSlipUrl !== receipt.payment_slip_url ||
+    body.paymentSlipUrl !== (receipt.payment_slip_url ?? "") ||
     JSON.stringify(requestedItemLines) !== JSON.stringify(storedItemLines)
   ) {
     return Response.json({ ok: false, error: "Notification details do not match the saved order." }, { status: 409 });
   }
-  if (!/^payment-slips\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp|gif)$/i.test(receipt.payment_slip_url)) {
+  if (!/^payment-slips\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp|gif)$/i.test(receipt.payment_slip_url ?? "")) {
     return Response.json({ ok: false, error: "The saved payment slip URL is invalid." }, { status: 422 });
+  }
+  if (!reserveNotificationSlot(receipt.id)) {
+    return Response.json({ ok: false, error: "A notification for this order was already sent recently." }, { status: 429 });
   }
 
   const origin = new URL(request.url).origin;
@@ -190,7 +224,7 @@ export async function POST(request: Request) {
     `<b>Total Amount:</b> ${formatMMK(receipt.total)}`,
     "",
     `<a href="${new URL(`/receipt/${encodeURIComponent(receipt.id)}?token=${encodeURIComponent(String(body.receiptToken))}`, origin).toString()}">Digital Receipt</a>`,
-    `<a href="${new URL("/admin", origin).toString()}">Admin Dashboard</a>`,
+    `<a href="${new URL("/pos", origin).toString()}">POS Dashboard</a>`,
   ];
   let message = messageLines.join("\n");
   while (message.length > 4000 && itemLines.length > 1) {
@@ -221,6 +255,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Telegram order notification request failed:", error);
+    releaseNotificationSlot(receipt.id);
     return Response.json({ ok: false, error: "Telegram notification could not be sent." }, { status: 502 });
   }
 
@@ -229,6 +264,7 @@ export async function POST(request: Request) {
     telegramResult = await telegramResponse.json();
   } catch (error) {
     console.error("Telegram returned an invalid order notification response:", error);
+    releaseNotificationSlot(receipt.id);
     return Response.json({ ok: false, error: "Telegram notification could not be sent." }, { status: 502 });
   }
   if (!telegramResponse.ok || !isRecord(telegramResult) || telegramResult.ok !== true) {
@@ -237,6 +273,7 @@ export async function POST(request: Request) {
         ? telegramResult.description
         : `HTTP ${telegramResponse.status}`;
     console.error("Telegram rejected order notification:", errorDetails);
+    releaseNotificationSlot(receipt.id);
     return Response.json({ ok: false, error: "Telegram notification could not be sent." }, { status: 502 });
   }
 

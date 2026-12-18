@@ -18,6 +18,7 @@ def load_env_file(path):
     if not path.is_file():
         return
 
+    loaded = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
@@ -26,19 +27,40 @@ def load_env_file(path):
             line = line[7:].lstrip()
         name, separator, value = line.partition("=")
         name = name.strip()
-        if not separator or not name or name in os.environ:
+        if not separator or not name:
             continue
 
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
             value = value[1:-1]
-        os.environ[name] = value
+        elif " #" in value:
+            value = value.split(" #", 1)[0].rstrip()
+        loaded[name] = value
+
+    # Last line wins for duplicate keys, but real process environment wins over .env.
+    for name, value in loaded.items():
+        if name not in os.environ:
+            os.environ[name] = value
 
 
 load_env_file(Path(__file__).resolve().with_name(".env"))
 
+
+def env_int(name, default, minimum):
+    raw = os.environ.get(name, "").strip()
+    try:
+        return max(minimum, int(raw or default))
+    except ValueError:
+        return default
+
+
+def valid_log_level(name, default="INFO"):
+    level = os.environ.get(name, "").strip().upper()
+    return level if isinstance(getattr(logging, level, None), int) else default
+
+
 LOG = logging.getLogger("yein-studio-sync")
-SYNC_INTERVAL_SECONDS = max(10, int(os.environ.get("SYNC_INTERVAL_SECONDS", "300")))
+SYNC_INTERVAL_SECONDS = env_int("SYNC_INTERVAL_SECONDS", 300, 10)
 STATE_PATH = Path(os.environ.get("STATE_PATH", "state.json"))
 if not STATE_PATH.is_absolute():
     STATE_PATH = Path(__file__).resolve().parent / STATE_PATH
@@ -485,7 +507,7 @@ def synchronize_once(cursor):
 def main():
     once = "--once" in sys.argv[1:] or os.environ.get("SYNC_ONCE") == "1"
     logging.basicConfig(
-        level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+        level=valid_log_level("LOG_LEVEL"),
         format="%(asctime)s %(levelname)s %(message)s",
     )
     cursor = read_cursor()

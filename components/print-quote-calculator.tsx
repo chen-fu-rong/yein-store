@@ -161,7 +161,7 @@ export function PrintQuoteCalculator() {
           <div aria-hidden="true" className="absolute -right-16 -top-16 -z-10 size-64 rounded-full bg-amber-500/10 blur-3xl" />
           <BrandLogo className="size-12 rounded-2xl border border-white/10" />
           <p className="mt-6 text-xs font-semibold tracking-[0.2em] text-amber-400">MADE TO YOUR IDEA</p>
-          <h2 id="quote-calculator-title" className="mt-3 max-w-md text-4xl font-bold leading-tight tracking-[-0.03em] sm:text-5xl">
+          <h2 id="quote-calculator-title" className="mt-3 max-w-md scroll-mt-28 text-4xl font-bold leading-tight tracking-[-0.03em] sm:text-5xl">
             Estimate your custom print.
           </h2>
           <p className="mt-4 max-w-md text-sm leading-6 text-zinc-400 sm:text-base">

@@ -7,17 +7,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export async function POST(request: Request) {
-  const { supabase, error } = await getAdminClient();
-  if (error) return Response.json({ error: error.message }, { status: error.status });
+  const { supabase, error } = await getAdminClient(request);
+  if (error) return Response.json({ error: error.message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
 
   let payload: unknown;
   try {
     payload = await request.json();
   } catch {
-    return Response.json({ ok: false, orders: 0, expenses: 0, error: "Request body must be valid JSON." }, { status: 400 });
+    return Response.json(
+      { ok: false, orders: 0, expenses: 0, error: "Request body must be valid JSON." },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
   }
   if (!isRecord(payload)) {
-    return Response.json({ ok: false, orders: 0, expenses: 0, error: "Request body must be an object." }, { status: 400 });
+    return Response.json({ ok: false, orders: 0, expenses: 0, error: "Request body must be an object." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
 
   let options;
@@ -34,7 +37,7 @@ export async function POST(request: Request) {
         expenses: 0,
         error: validationError instanceof Error ? validationError.message : "Invalid report period.",
       },
-      { status: 400 },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
     );
   }
 
@@ -47,9 +50,9 @@ export async function POST(request: Request) {
         orders: 0,
         expenses: 0,
         error: "Google Sheets sync is not configured.",
-      });
+      }, { headers: { "Cache-Control": "no-store" } });
     }
-    return Response.json({ ...result, error: null });
+    return Response.json({ ...result, error: null }, { headers: { "Cache-Control": "no-store" } });
   } catch (syncError) {
     console.error("Google Sheets report sync failed:", syncError);
     return Response.json(
@@ -57,9 +60,9 @@ export async function POST(request: Request) {
         ok: false,
         orders: 0,
         expenses: 0,
-        error: syncError instanceof Error ? syncError.message : "Unable to sync Google Sheets.",
+        error: "Unable to sync Google Sheets.",
       },
-      { status: 502 },
+      { status: 502, headers: { "Cache-Control": "no-store" } },
     );
   }
 }

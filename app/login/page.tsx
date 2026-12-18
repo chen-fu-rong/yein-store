@@ -100,11 +100,18 @@ export default function LoginPage() {
             Access your account for a smoother checkout experience.
           </p>
 
-          <div className="mt-8 space-y-5">
+          <form
+            className="mt-8 space-y-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleEmailLogin();
+            }}
+          >
             <label className="block text-sm font-medium text-zinc-300">
               Email
               <input
                 type="email"
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-2 block h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-white shadow-sm outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
@@ -117,6 +124,7 @@ export default function LoginPage() {
               Password
               <input
                 type="password"
+                required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-2 block h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-white shadow-sm outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
@@ -128,7 +136,7 @@ export default function LoginPage() {
             {error ? <p role="alert" className="rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{error}</p> : null}
 
             <Button
-              onClick={handleEmailLogin}
+              type="submit"
               disabled={loading || !email || !password}
               className="w-full"
             >
@@ -145,6 +153,7 @@ export default function LoginPage() {
             </div>
 
             <Button
+              type="button"
               onClick={handleGoogleLogin}
               disabled={loading}
               variant="outline"
@@ -158,7 +167,7 @@ export default function LoginPage() {
               </svg>
               Continue with Google
             </Button>
-          </div>
+          </form>
 
           <p className="mt-8 text-center text-sm text-zinc-400">
             {"Don't have an account? "}

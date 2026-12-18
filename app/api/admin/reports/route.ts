@@ -2,8 +2,8 @@ import { buildStudioReport, parseStudioReportOptions } from "@/lib/studio-report
 import { getAdminClient } from "@/lib/supabase/admin-auth";
 
 export async function GET(request: Request) {
-  const { supabase, error } = await getAdminClient();
-  if (error) return Response.json({ error: error.message }, { status: error.status });
+  const { supabase, error } = await getAdminClient(request);
+  if (error) return Response.json({ error: error.message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
 
   const url = new URL(request.url);
   let options;

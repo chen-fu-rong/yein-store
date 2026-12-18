@@ -115,11 +115,19 @@ export default function RegisterPage() {
             Join Yein Studio for a smoother checkout and order experience.
           </p>
 
-          <div className="mt-8 space-y-5">
+          <form
+            className="mt-8 space-y-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleRegister();
+            }}
+          >
             <label className="block text-sm font-medium text-zinc-300">
               Full name
               <input
                 type="text"
+                required
+                maxLength={120}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className="mt-2 block h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-white shadow-sm outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
@@ -132,6 +140,7 @@ export default function RegisterPage() {
               Email
               <input
                 type="email"
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-2 block h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-white shadow-sm outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
@@ -144,6 +153,7 @@ export default function RegisterPage() {
               Password
               <input
                 type="password"
+                required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-2 block h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-white shadow-sm outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
@@ -157,7 +167,7 @@ export default function RegisterPage() {
             {error ? <p role="alert" className="rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{error}</p> : null}
 
             <Button
-              onClick={handleRegister}
+              type="submit"
               disabled={loading || !email || !password || !fullName}
               className="w-full"
             >
@@ -174,6 +184,7 @@ export default function RegisterPage() {
             </div>
 
             <Button
+              type="button"
               onClick={handleGoogleSignup}
               disabled={loading}
               variant="outline"
@@ -187,7 +198,7 @@ export default function RegisterPage() {
               </svg>
               Continue with Google
             </Button>
-          </div>
+          </form>
 
           <p className="mt-8 text-center text-sm text-zinc-400">
             Already have an account?{" "}

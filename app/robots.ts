@@ -13,7 +13,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/store", "/custom-print", "/opengraph-image"],
+        allow: ["/", "/store", "/opengraph-image"],
         disallow: [
           "/api/",
           "/admin",

@@ -61,6 +61,15 @@ async function answerCallback(
   });
 }
 
+function escapeHtml(value: string) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 async function editCallbackMessage(
   token: string,
   chatId: string | number,
@@ -71,7 +80,7 @@ async function editCallbackMessage(
   await callTelegram(token, "editMessageText", {
     chat_id: chatId,
     message_id: messageId,
-    text: `${originalText}\n\n${resultText}`,
+    text: `${escapeHtml(originalText)}\n\n${resultText}`,
     parse_mode: "HTML",
     disable_web_page_preview: true,
     reply_markup: { inline_keyboard: [] },
@@ -116,7 +125,9 @@ export async function POST(request: Request) {
   const fromId = from?.id;
   const chatId = chat?.id;
   if (
-    String(fromId) !== String(adminChatId) &&
+    (typeof fromId !== "string" && typeof fromId !== "number") ||
+    (typeof chatId !== "string" && typeof chatId !== "number") ||
+    String(fromId) !== String(adminChatId) ||
     String(chatId) !== String(adminChatId)
   ) {
     return Response.json({ ok: true });
@@ -152,9 +163,6 @@ export async function POST(request: Request) {
         return Response.json({ ok: true });
       }
 
-      void syncToGoogleSheets(serviceSupabase, { period: "all" }).catch((syncError: unknown) => {
-        console.warn("Google Sheets sync after Telegram payment approval failed:", syncError);
-      });
       await answerCallback(token, callbackQueryId, "Payment accepted & stock deducted!");
       if (validMessage) {
         await editCallbackMessage(
@@ -164,6 +172,11 @@ export async function POST(request: Request) {
           messageText,
           "✅ <b>Payment Verified &amp; Stock Deducted</b>",
         );
+      }
+      try {
+        await syncToGoogleSheets(serviceSupabase, { period: "all" });
+      } catch (syncError) {
+        console.warn("Google Sheets sync after Telegram payment approval failed:", syncError);
       }
       return Response.json({ ok: true });
     }

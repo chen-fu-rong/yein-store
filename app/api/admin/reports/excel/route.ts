@@ -12,8 +12,8 @@ function styleHeader(row: ExcelJS.Row) {
 }
 
 export async function GET(request: Request) {
-  const { supabase, error } = await getAdminClient();
-  if (error) return Response.json({ error: error.message }, { status: error.status });
+  const { supabase, error } = await getAdminClient(request);
+  if (error) return Response.json({ error: error.message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
 
   const url = new URL(request.url);
   let options;
@@ -59,7 +59,7 @@ export async function GET(request: Request) {
       { metric: "Failed Runs", value: report.summary.failed_runs },
     ]);
     summarySheet.getCell(2, 2).numFmt = "@";
-    for (let rowNumber = 3; rowNumber <= 14; rowNumber += 1) {
+    for (let rowNumber = 3; rowNumber <= 13; rowNumber += 1) {
       summarySheet.getCell(rowNumber, 2).numFmt = mmkFormat;
     }
     const channelHeader = summarySheet.addRow([]);

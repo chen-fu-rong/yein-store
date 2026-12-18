@@ -59,7 +59,9 @@ function isReceiptOrder(value: unknown): value is ReceiptOrder {
     typeof order.payment_status === "string" &&
     typeof order.order_source === "string" &&
     (order.document_type === undefined || typeof order.document_type === "string") &&
-    (order.quotation_deposit === undefined || typeof order.quotation_deposit === "number") &&
+    (order.quotation_deposit === undefined ||
+      order.quotation_deposit === null ||
+      (typeof order.quotation_deposit === "number" && Number.isFinite(order.quotation_deposit))) &&
     (order.quotation_status === undefined ||
       order.quotation_status === null ||
       typeof order.quotation_status === "string") &&
@@ -199,11 +201,17 @@ export default async function ReceiptPage({
         : "Manual",
   }));
   // Once a quotation is fully paid or converted, the same voucher link becomes
-  // the customer's receipt.
+  // the customer's receipt. Rejected, expired, and cancelled quotations keep
+  // their quotation label even if a payment was recorded.
   const isConvertedQuotation =
     order.document_type === "quotation" &&
     order.total > 0 &&
-    order.paid_amount >= order.total;
+    order.paid_amount >= order.total &&
+    order.payment_status !== "rejected" &&
+    order.status !== "cancelled" &&
+    order.quotation_status !== "rejected" &&
+    order.quotation_status !== "expired" &&
+    order.quotation_status !== "cancelled";
   const voucherDocumentType: "QUOTATION" | "RECEIPT" = isConvertedQuotation
     ? "RECEIPT"
     : order.document_type === "quotation"

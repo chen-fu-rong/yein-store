@@ -18,7 +18,7 @@ export function SiteFooter() {
           <Link href="/store" className="transition hover:text-white">Store</Link>
           <Link href="/#quote-calculator-title" className="transition hover:text-white">Custom Print</Link>
           <a href="https://t.me/applingg" className="transition hover:text-white">Telegram @applingg</a>
-          <a href="tel:095104519" className="transition hover:text-white">KPay / Viber 095104519</a>
+          <a href="tel:+9595104519" className="transition hover:text-white">KPay / Viber 095104519</a>
         </nav>
       </div>
     </footer>

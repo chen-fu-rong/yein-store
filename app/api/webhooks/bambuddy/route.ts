@@ -69,7 +69,14 @@ export async function POST(request: Request) {
   const status = webhookStatus(run.status) ?? webhookStatus(event);
   const normalized = parseStudioPrintRun({
     bambuddy_archive_id: run.bambuddy_archive_id ?? run.archive_id ?? run.archiveId ?? run.id,
-    bambuddy_run_id: run.bambuddy_run_id ?? run.run_id ?? run.runId ?? 0,
+    bambuddy_run_id:
+      run.bambuddy_run_id ??
+      run.run_id ??
+      run.runId ??
+      run.latest_run_id ??
+      run.id ??
+      run.index ??
+      0,
     filename: stringValue(run.filename, run.file_name, run.gcode_file, run.print_name),
     status,
     spoolman_id: run.spoolman_id ?? run.spool_id ?? null,
@@ -87,12 +94,13 @@ export async function POST(request: Request) {
   try {
     const result = await upsertStudioPrintRun(normalized, "webhook");
     const serviceClient = getServiceRoleClient();
+    const newestArchiveTime = normalized.completed_at ?? normalized.started_at;
     const healthPayload: Record<string, unknown> = {
       source: "bambuddy",
       last_synced_at: new Date().toISOString(),
-      last_archive_time: normalized.completed_at ?? normalized.started_at ?? null,
       details: { source: "webhook", event: event ?? null, status: normalized.status },
     };
+    if (newestArchiveTime) healthPayload.last_archive_time = newestArchiveTime;
     if (normalized.status === "printing") healthPayload.printer_online = true;
     const { error: healthError } = await serviceClient.from("sync_health").upsert(
       healthPayload,
@@ -101,9 +109,11 @@ export async function POST(request: Request) {
     if (healthError) {
       console.warn("Unable to update sync health after Bambuddy webhook:", healthError.message);
     }
-    void syncToGoogleSheets(serviceClient, { period: "all" }).catch((syncError: unknown) => {
+    try {
+      await syncToGoogleSheets(serviceClient, { period: "all" });
+    } catch (syncError) {
       console.warn("Google Sheets sync after Bambuddy webhook failed:", syncError);
-    });
+    }
     return Response.json({ ok: true, run: result });
   } catch (error) {
     console.error("Bambuddy webhook sync failed:", error);

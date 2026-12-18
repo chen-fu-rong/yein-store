@@ -71,9 +71,11 @@ export async function POST(request: Request) {
     if (healthError) throw new Error(`Unable to update sync health: ${healthError.message}`);
 
     if (runRows.length > 0) {
-      void syncToGoogleSheets(supabase, { period: "all" }).catch((syncError: unknown) => {
+      try {
+        await syncToGoogleSheets(supabase, { period: "all" });
+      } catch (syncError) {
         console.warn("Google Sheets sync after studio reconciliation failed:", syncError);
-      });
+      }
     }
 
     return Response.json({ ok: true, runs_synced: runRows.length, spools_synced: spoolRows.length });
