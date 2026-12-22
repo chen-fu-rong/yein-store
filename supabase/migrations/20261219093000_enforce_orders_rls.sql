@@ -25,7 +25,8 @@ declare
   drop_sql text;
 begin
   select string_agg(
-    format('drop policy if exists %I on %I.%I;', schemaname, tablename, policyname),
+    -- Grammar is: drop policy <policyname> on <schema>.<table>.
+    format('drop policy if exists %I on %I.%I;', policyname, schemaname, tablename),
     ' '
   )
   into drop_sql
