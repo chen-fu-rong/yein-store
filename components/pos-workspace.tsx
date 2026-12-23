@@ -932,167 +932,196 @@ function OrderCard({
     }
   }
 
+  const firstItem = order.items[0];
+  const moreItems = order.items.length - 1;
+  const hasBalanceAction = !isOnline && order.balanceDue > 0;
+  const hasOnlinePaymentAction =
+    isOnline && (order.paymentStatus === "pending" || order.paymentStatus === "rejected");
+  const canArchive =
+    order.documentType === "quotation" ||
+    order.rawStatus === "completed" ||
+    order.rawStatus === "shipped";
+  const copyLabel =
+    copyState === "copied"
+      ? "Copied"
+      : copyState === "failed"
+        ? "Copy failed"
+        : "Copy order code";
+
   return (
-    <article className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
-      <div className="flex items-start justify-between gap-3">
-        <span className="min-w-0 break-all font-mono text-[11px] font-medium text-slate-500" title={order.orderNumber}>{order.orderNumber}</span>
-        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${rawStyle.badge}`}>
+    <article className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm transition hover:border-slate-300 hover:shadow-md">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1">
+          <span className="shrink-0 font-mono text-xs font-bold tracking-wide text-slate-900">
+            {order.orderCode}
+          </span>
+          <button
+            type="button"
+            onClick={() => void copyOrderCode()}
+            aria-label={`${copyLabel}: ${order.orderCode}`}
+            title={copyLabel}
+            className={`grid size-6 shrink-0 place-items-center rounded-md transition hover:bg-slate-100 ${
+              copyState === "failed"
+                ? "text-rose-500"
+                : copyState === "copied"
+                  ? "text-emerald-600"
+                  : "text-slate-400 hover:text-slate-700"
+            }`}
+          >
+            {copyState === "copied" ? <Check size={12} /> : <Copy size={12} />}
+          </button>
+          <span
+            className="hidden min-w-0 truncate font-mono text-[10px] text-slate-400 lg:inline"
+            title={order.orderNumber}
+          >
+            {order.orderNumber}
+          </span>
+        </div>
+        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${rawStyle.badge}`}>
           <span className={`size-1.5 rounded-full ${rawStyle.dot}`} />
           {rawStyle.label}
         </span>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${order.documentType === "quotation" ? "bg-indigo-50 text-indigo-700 ring-indigo-200" : "bg-emerald-50 text-emerald-700 ring-emerald-200"}`}>
+
+      <div className="mt-2 flex items-baseline justify-between gap-2">
+        <h3 className="min-w-0 truncate text-sm font-semibold text-slate-900">{order.customer}</h3>
+        <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">
+          {formatMMK(order.price)}
+        </span>
+      </div>
+
+      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${order.documentType === "quotation" ? "bg-indigo-50 text-indigo-700 ring-indigo-200" : "bg-emerald-50 text-emerald-700 ring-emerald-200"}`}>
           {order.documentType === "quotation" ? "Quotation" : "Receipt"}
         </span>
         {order.documentType === "quotation" && getQuotationStatusMeta(order.quotationStatus) ? (
-          <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${getQuotationStatusMeta(order.quotationStatus)!.className}`}>
+          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${getQuotationStatusMeta(order.quotationStatus)!.className}`}>
             {getQuotationStatusMeta(order.quotationStatus)!.label}
           </span>
         ) : null}
-        <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${getPaymentStatusMeta(order.paymentStatus, order.paidAmount, order.price).className}`}>
+        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${getPaymentStatusMeta(order.paymentStatus, order.paidAmount, order.price).className}`}>
           {getPaymentStatusMeta(order.paymentStatus, order.paidAmount, order.price).label}
         </span>
-        <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200">
+        <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200">
           {getOrderSourceLabel(order.source)}
         </span>
         {order.customerHandle ? (
-          <span className="text-[11px] text-slate-500">{order.customerHandle}</span>
+          <span className="max-w-[9rem] truncate text-[10px] text-slate-500" title={order.customerHandle}>
+            {order.customerHandle}
+          </span>
         ) : null}
       </div>
-      <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-violet-50 px-3 py-2">
-        <span className="font-mono text-sm font-bold tracking-wide text-violet-900">{order.orderCode}</span>
-        <button
-          type="button"
-          onClick={() => void copyOrderCode()}
-          aria-label={`Copy ${order.orderCode} for the slicer filename`}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-100"
-        >
-          <Copy size={12} />
-          {copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy failed" : "Copy"}
-        </button>
-      </div>
-      <div className="mt-4">
-        <h3 className="truncate text-sm font-semibold text-slate-900">{order.customer}</h3>
-        {order.items.length > 0 ? (
-          <ul className="mt-2 space-y-1">
-            {order.items.slice(0, 1).map((item, index) => (
-              <li key={`${order.id}-${item.name}-${index}`} className="flex items-start justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
-                <span className="min-w-0 truncate text-xs text-slate-700">
-                  {item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ""}
-                </span>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold ${item.needs3DPrinting ? "bg-violet-100 text-violet-700" : "bg-white text-slate-500 ring-1 ring-inset ring-slate-200"}`}>
-                  {item.needs3DPrinting ? "3D print" : "Ready"}
-                </span>
-              </li>
-            ))}
-            {order.items.length > 1 ? (
-              <li className="px-2.5 text-[10px] font-semibold text-slate-500">
-                +{order.items.length - 1} more items
-              </li>
+
+      <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-600">
+        <FileBox size={12} className="shrink-0 text-slate-400" />
+        {firstItem ? (
+          <>
+            <span className="min-w-0 truncate" title={firstItem.name}>
+              {firstItem.name}
+              {firstItem.quantity > 1 ? ` × ${firstItem.quantity}` : ""}
+            </span>
+            {moreItems > 0 ? (
+              <span className="shrink-0 text-[10px] font-semibold text-slate-500">
+                +{moreItems} more
+              </span>
             ) : null}
-          </ul>
+            <span className={`ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${needsPrinting ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-500"}`}>
+              {needsPrinting ? "3D print" : "Ready"}
+            </span>
+          </>
         ) : (
-          <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-slate-500">
-            <FileBox size={13} className="shrink-0 text-slate-400" />
-            <span className="truncate">{order.fileName}</span>
-          </p>
+          <span className="min-w-0 truncate" title={order.fileName}>{order.fileName}</span>
         )}
       </div>
-      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-        <span className="text-xs text-slate-400">Total</span>
-        <span className="text-sm font-semibold text-slate-900">{formatMMK(order.price)}</span>
-      </div>
-      {isOnline ? (
-        order.paymentStatus === "pending" || order.paymentStatus === "rejected" ? (
-          <div className={`mt-2 rounded-lg border p-2.5 ${order.paymentStatus === "rejected" ? "border-rose-200 bg-rose-50" : "border-amber-200 bg-amber-50"}`}>
-            <p className={`text-[11px] font-semibold ${order.paymentStatus === "rejected" ? "text-rose-800" : "text-amber-900"}`}>
-              {order.paymentStatus === "rejected" ? "Payment rejected" : "Payment awaiting verification"}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {order.paymentSlipUrl ? (
+
+      {hasOnlinePaymentAction ? (
+        <div className={`mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border px-2 py-1.5 ${order.paymentStatus === "rejected" ? "border-rose-200 bg-rose-50" : "border-amber-200 bg-amber-50"}`}>
+          <span className={`text-[10px] font-semibold ${order.paymentStatus === "rejected" ? "text-rose-800" : "text-amber-900"}`}>
+            {order.paymentStatus === "rejected" ? "Payment rejected" : "Payment awaiting verification"}
+          </span>
+          <div className="ml-auto flex flex-wrap items-center gap-1">
+            {order.paymentSlipUrl ? (
+              <button
+                type="button"
+                disabled={paymentBusy}
+                onClick={() => void runPaymentAction(onOpenSlip)}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 disabled:opacity-50"
+              >
+                View slip
+              </button>
+            ) : null}
+            {order.paymentStatus === "pending" ? (
+              <>
                 <button
                   type="button"
                   disabled={paymentBusy}
-                  onClick={() => void runPaymentAction(onOpenSlip)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 disabled:opacity-50"
+                  onClick={() => void runPaymentAction(onVerifyPayment)}
+                  className="rounded-md bg-emerald-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  View slip
+                  {paymentBusy ? "Working..." : "Verify payment"}
                 </button>
-              ) : null}
-              {order.paymentStatus === "pending" ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={paymentBusy}
-                    onClick={() => void runPaymentAction(onVerifyPayment)}
-                    className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    {paymentBusy ? "Working..." : "Verify payment"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={paymentBusy}
-                    onClick={() => void runPaymentAction(onRejectPayment)}
-                    className="rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 disabled:opacity-50"
-                  >
-                    Reject
-                  </button>
-                </>
-              ) : null}
-            </div>
-            {paymentError ? <p role="alert" className="mt-1.5 text-[10px] font-medium text-rose-700">{paymentError}</p> : null}
+                <button
+                  type="button"
+                  disabled={paymentBusy}
+                  onClick={() => void runPaymentAction(onRejectPayment)}
+                  className="rounded-md border border-rose-200 bg-white px-2 py-1 text-[10px] font-semibold text-rose-700 disabled:opacity-50"
+                >
+                  Reject
+                </button>
+              </>
+            ) : null}
           </div>
-        ) : (
-          <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
-            Fully paid
-          </p>
-        )
-      ) : order.balanceDue > 0 ? (
+          {paymentError ? <p role="alert" className="w-full text-[10px] font-medium text-rose-700">{paymentError}</p> : null}
+        </div>
+      ) : hasBalanceAction ? (
         <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
             Balance: {formatMMK(order.balanceDue)}
           </span>
           <button
             type="button"
             onClick={() => onCollectBalance(order.id)}
-            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+            className="rounded-md bg-emerald-600 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-emerald-700"
           >
             Record Payment
           </button>
         </div>
-      ) : (
-        <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
-          Fully paid
-        </p>
-      )}
-      {advanceLabel ? (
+      ) : null}
+
+      <div className="mt-2 flex items-center gap-1.5">
+        {advanceLabel ? (
+          <button
+            type="button"
+            onClick={() => void onAdvanceStatus(order.id)}
+            className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-slate-900 px-2.5 text-[11px] font-semibold text-white transition hover:bg-slate-700"
+          >
+            {advanceLabel}
+          </button>
+        ) : null}
+        {canArchive ? (
+          <button
+            type="button"
+            onClick={() => onArchive(order.id)}
+            title={`Archive / Remove ${order.orderCode}`}
+            aria-label={`Archive / Remove ${order.orderCode}`}
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 text-[10px] font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
+          >
+            <Trash2 size={12} />
+            <span className="hidden xl:inline">Archive</span>
+          </button>
+        ) : null}
         <button
           type="button"
-          onClick={() => void onAdvanceStatus(order.id)}
-          className="mt-3 w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-700"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+          className={`inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 ${
+            advanceLabel ? "" : "flex-1"
+          }`}
         >
-          {advanceLabel}
+          <span>{expanded ? "Hide details" : "Details"}</span>
+          <span aria-hidden="true">{expanded ? "−" : "+"}</span>
         </button>
-      ) : null}
-      {order.documentType === "quotation" || order.rawStatus === "completed" || order.rawStatus === "shipped" ? (
-        <button
-          type="button"
-          onClick={() => onArchive(order.id)}
-          className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-        >
-          Archive / Remove
-        </button>
-      ) : null}
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((current) => !current)}
-        className="mt-3 flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-      >
-        <span>{expanded ? "Hide details" : "Show details"}</span>
-        <span aria-hidden="true">{expanded ? "−" : "+"}</span>
-      </button>
+      </div>
       {expanded ? (
         <>
           {isOnline && (order.customerPhone || order.customerAddress) ? (
@@ -1344,7 +1373,7 @@ function OrderBoard({
         </div>
       ) : null}
 
-      <div className="mb-4 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Filter orders">
+      <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Filter orders">
         {filterOptions.map((option) => (
           <button
             key={option.id}
@@ -1352,7 +1381,7 @@ function OrderBoard({
             role="tab"
             aria-selected={orderFilter === option.id}
             onClick={() => setOrderFilter(option.id)}
-            className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition ${
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${
               orderFilter === option.id
                 ? "border-slate-900 bg-slate-900 text-white shadow-sm"
                 : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
@@ -1366,7 +1395,7 @@ function OrderBoard({
         ))}
       </div>
 
-      <div className="grid items-start gap-4 md:grid-cols-3">
+      <div className="grid items-start gap-3 md:grid-cols-3">
         {columns.map(({ title, icon }) => {
           const columnOrders = filteredOrders.filter((order) => order.status === title);
           const status = statusStyles[title];
@@ -1375,22 +1404,22 @@ function OrderBoard({
             <section
               key={title}
               aria-label={`${title} orders`}
-              className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-100/70"
+              className="min-w-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100/70"
             >
-              <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200/70 bg-slate-100/95 px-3.5 py-3 backdrop-blur sm:px-4">
+              <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200/70 bg-slate-100/95 px-3 py-2 backdrop-blur">
                 <div className="flex items-center gap-2">
-                  <span className={`grid size-7 place-items-center rounded-lg bg-white shadow-sm ${status.badge.split(" ")[1]}`}>
+                  <span className={`grid size-6 place-items-center rounded-md bg-white shadow-sm ${status.badge.split(" ")[1]}`}>
                     {icon}
                   </span>
-                  <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+                  <h3 className="text-xs font-semibold text-slate-800">{title}</h3>
                 </div>
-                <span className="grid size-6 place-items-center rounded-full bg-white text-xs font-semibold text-slate-500 shadow-sm">
+                <span className="grid size-5 place-items-center rounded-full bg-white text-[10px] font-semibold text-slate-500 shadow-sm">
                   {columnOrders.length}
                 </span>
               </header>
-              <div className="max-h-[55vh] space-y-3 overflow-y-auto p-3.5 sm:max-h-[calc(100vh-18.5rem)] sm:p-4">
+              <div className="max-h-[55vh] space-y-2 overflow-y-auto p-2.5 sm:max-h-[calc(100vh-18.5rem)] sm:p-3">
                 {loading ? (
-                  <p className="rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-400">
+                  <p className="rounded-lg border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-400">
                     Loading orders...
                   </p>
                 ) : columnOrders.length > 0 ? (
@@ -1411,7 +1440,7 @@ function OrderBoard({
                     />
                   ))
                 ) : (
-                  <p className="rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-400">
+                  <p className="rounded-lg border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-400">
                     No {title.toLowerCase()} orders
                   </p>
                 )}
