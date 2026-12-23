@@ -2,11 +2,15 @@
 
 type ReceiptActionsProps = {
   orderNumber: string;
+  documentType: "QUOTATION" | "RECEIPT";
 };
 
-export function ReceiptActions({ orderNumber }: ReceiptActionsProps) {
+export function ReceiptActions({ orderNumber, documentType }: ReceiptActionsProps) {
+  const documentLabel = documentType === "QUOTATION" ? "quotation" : "receipt";
+  const documentLabelTitle = documentType === "QUOTATION" ? "Quotation" : "Receipt";
+
   function sendToTelegram() {
-    const message = `Please view my Yein Studio E-Voucher for order ${orderNumber}:\n${window.location.href}`;
+    const message = `Please view my Yein Studio ${documentLabelTitle} for order ${orderNumber}:\n${window.location.href}`;
     window.open(
       `https://t.me/applingg?text=${encodeURIComponent(message)}`,
       "_blank",
@@ -27,8 +31,12 @@ export function ReceiptActions({ orderNumber }: ReceiptActionsProps) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold tracking-[0.18em] text-amber-400">NEXT STEPS</p>
-          <h2 className="mt-2 text-xl font-semibold tracking-[-0.02em] text-white">Save or share your receipt</h2>
-          <p className="mt-1 text-sm leading-6 text-zinc-400">Keep this e-voucher for your records. You can also send it to Yein Studio on Telegram.</p>
+          <h2 className="mt-2 text-xl font-semibold tracking-[-0.02em] text-white">
+            Save or share your {documentLabel}
+          </h2>
+          <p className="mt-1 text-sm leading-6 text-zinc-400">
+            Keep this {documentLabel} for your records. You can also send it to Yein Studio on Telegram.
+          </p>
         </div>
         <p className="text-xs tabular-nums text-zinc-500">Order {orderNumber}</p>
       </div>

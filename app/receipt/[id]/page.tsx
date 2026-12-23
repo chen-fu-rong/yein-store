@@ -268,7 +268,7 @@ export default async function ReceiptPage({
           </section>
         ) : null}
         <div className="print:hidden">
-          <ReceiptActions orderNumber={order.order_number} />
+          <ReceiptActions orderNumber={order.order_number} documentType={voucherDocumentType} />
         </div>
       </div>
     </main>
