@@ -16,8 +16,8 @@ export default function OpenGraphImage() {
           alignItems: "center",
           justifyContent: "center",
           gap: 48,
-          backgroundColor: "#111827",
-          color: "#FFFFFF",
+          backgroundColor: "#1B1714",
+          color: "#F6F3EC",
         }}
       >
         <svg width="300" height="314" viewBox={brandMarkViewBox}>
@@ -27,14 +27,14 @@ export default function OpenGraphImage() {
             width="670"
             height="700"
             rx="105"
-            fill="#090D16"
+            fill="#2E2822"
           />
           {brandMarkPaths.map((path) => (
             <path
               key={path}
               d={path}
               fill="none"
-              stroke="#FFFFFF"
+              stroke="#E8B84B"
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeWidth="34"
@@ -54,7 +54,7 @@ export default function OpenGraphImage() {
           <div
             style={{
               marginTop: 16,
-              color: "#A3AAB8",
+              color: "#CFC5B4",
               fontSize: 28,
             }}
           >

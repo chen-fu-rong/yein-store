@@ -16,7 +16,7 @@ export default function Icon() {
           justifyContent: "center",
           overflow: "hidden",
           borderRadius: "22%",
-          backgroundColor: "#090D16",
+          backgroundColor: "#1B1714",
         }}
       >
         <svg width="100%" height="100%" viewBox={brandMarkViewBox}>
@@ -25,7 +25,7 @@ export default function Icon() {
               key={path}
               d={path}
               fill="none"
-              stroke="#FFFFFF"
+              stroke="#E8B84B"
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeWidth="34"

@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Ready-made 3D printed objects and custom print services in Myanmar.",
     start_url: "/",
     display: "standalone",
-    background_color: "#09090b",
-    theme_color: "#09090b",
+    background_color: "#12100e",
+    theme_color: "#12100e",
     icons: [
       {
         src: "/icon",

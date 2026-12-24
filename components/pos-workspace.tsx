@@ -42,7 +42,7 @@ const PnlDashboard = dynamic(
   () => import("@/components/pos/pnl-dashboard").then((mod) => mod.PnlDashboard),
   {
     loading: () => (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+      <div className="rounded-2xl border border-slate-200 bg-surface p-6 text-sm text-slate-500">
         Loading finance dashboard...
       </div>
     ),
@@ -227,24 +227,24 @@ function getQuotationNumber(value: Date) {
 const statusStyles: Record<OrderStatus, { dot: string; badge: string }> = {
   Queued: {
     dot: "bg-amber-500",
-    badge: "bg-amber-50 text-amber-700 ring-amber-200",
+    badge: "bg-amber-500/10 text-amber-300 ring-amber-500/30",
   },
   Processing: {
     dot: "bg-sky-500",
-    badge: "bg-sky-50 text-sky-700 ring-sky-200",
+    badge: "bg-sky-500/10 text-sky-300 ring-sky-500/30",
   },
   Completed: {
     dot: "bg-emerald-500",
-    badge: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+    badge: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30",
   },
 };
 
 const rawStatusMeta: Record<OrderRawStatus, { label: string; dot: string; badge: string }> = {
-  pending: { label: "New", dot: "bg-amber-500", badge: "bg-amber-50 text-amber-700 ring-amber-200" },
-  printing: { label: "Printing", dot: "bg-sky-500", badge: "bg-sky-50 text-sky-700 ring-sky-200" },
-  packed: { label: "Packed", dot: "bg-violet-500", badge: "bg-violet-50 text-violet-700 ring-violet-200" },
-  shipped: { label: "Shipped", dot: "bg-indigo-500", badge: "bg-indigo-50 text-indigo-700 ring-indigo-200" },
-  completed: { label: "Completed", dot: "bg-emerald-500", badge: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  pending: { label: "New", dot: "bg-amber-500", badge: "bg-amber-500/10 text-amber-300 ring-amber-500/30" },
+  printing: { label: "Printing", dot: "bg-sky-500", badge: "bg-sky-500/10 text-sky-300 ring-sky-500/30" },
+  packed: { label: "Packed", dot: "bg-brass", badge: "bg-brass/10 text-brass ring-brass/30" },
+  shipped: { label: "Shipped", dot: "bg-indigo-500", badge: "bg-indigo-500/10 text-indigo-300 ring-indigo-500/30" },
+  completed: { label: "Completed", dot: "bg-emerald-500", badge: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30" },
 };
 
 function formatMMK(amount: number, maximumFractionDigits = 0) {
@@ -276,13 +276,13 @@ function toDateTimeLocalValue(date: Date) {
 
 function getPaymentStatusMeta(status: Order["paymentStatus"], paidAmount: number, total: number) {
   if (status === "rejected") {
-    return { label: "Payment rejected", className: "bg-rose-50 text-rose-700 ring-rose-200" };
+    return { label: "Payment rejected", className: "bg-rose-500/10 text-rose-300 ring-rose-500/30" };
   }
   if (status === "verified" || (total > 0 && paidAmount >= total)) {
-    return { label: "Paid in full", className: "bg-emerald-50 text-emerald-700 ring-emerald-200" };
+    return { label: "Paid in full", className: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30" };
   }
   if (status === "deposit_paid" || paidAmount > 0) {
-    return { label: "Half paid / deposit", className: "bg-amber-50 text-amber-800 ring-amber-200" };
+    return { label: "Half paid / deposit", className: "bg-amber-500/10 text-amber-200 ring-amber-500/30" };
   }
   return { label: "Not paid yet", className: "bg-slate-100 text-slate-700 ring-slate-200" };
 }
@@ -290,11 +290,11 @@ function getPaymentStatusMeta(status: Order["paymentStatus"], paidAmount: number
 function getQuotationStatusMeta(status: QuotationStatus | null) {
   switch (status) {
     case "draft": return { label: "Draft", className: "bg-slate-100 text-slate-700 ring-slate-200" };
-    case "quoted": return { label: "Quoted", className: "bg-indigo-50 text-indigo-700 ring-indigo-200" };
-    case "confirmed": return { label: "Confirmed", className: "bg-amber-50 text-amber-800 ring-amber-200" };
-    case "converted": return { label: "Converted", className: "bg-emerald-50 text-emerald-700 ring-emerald-200" };
-    case "cancelled": return { label: "Cancelled", className: "bg-rose-50 text-rose-700 ring-rose-200" };
-    case "expired": return { label: "Expired", className: "bg-zinc-100 text-zinc-700 ring-zinc-200" };
+    case "quoted": return { label: "Quoted", className: "bg-indigo-500/10 text-indigo-300 ring-indigo-500/30" };
+    case "confirmed": return { label: "Confirmed", className: "bg-amber-500/10 text-amber-200 ring-amber-500/30" };
+    case "converted": return { label: "Converted", className: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30" };
+    case "cancelled": return { label: "Cancelled", className: "bg-rose-500/10 text-rose-300 ring-rose-500/30" };
+    case "expired": return { label: "Expired", className: "bg-slate-100 text-slate-700 ring-slate-200" };
     default: return null;
   }
 }
@@ -302,10 +302,10 @@ function getQuotationStatusMeta(status: QuotationStatus | null) {
 
 
 function printRunStatusTone(status: string) {
-  if (status === "completed") return "bg-emerald-50 text-emerald-700 ring-emerald-200";
-  if (status === "printing") return "bg-sky-50 text-sky-700 ring-sky-200";
-  if (status === "failed") return "bg-rose-50 text-rose-700 ring-rose-200";
-  if (status === "cancelled") return "bg-amber-50 text-amber-700 ring-amber-200";
+  if (status === "completed") return "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30";
+  if (status === "printing") return "bg-sky-500/10 text-sky-300 ring-sky-500/30";
+  if (status === "failed") return "bg-rose-500/10 text-rose-300 ring-rose-500/30";
+  if (status === "cancelled") return "bg-amber-500/10 text-amber-300 ring-amber-500/30";
   return "bg-slate-100 text-slate-700 ring-slate-200";
 }
 
@@ -555,7 +555,7 @@ function NumberField({
       <label htmlFor={id} className="mb-2 block text-sm font-medium text-slate-700">
         {label}
       </label>
-      <div className="flex h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 shadow-sm transition focus-within:border-slate-400 focus-within:ring-4 focus-within:ring-slate-100">
+      <div className="flex h-12 items-center gap-3 rounded-xl border border-slate-200 bg-surface px-3.5 shadow-sm transition focus-within:border-slate-400 focus-within:ring-4 focus-within:ring-slate-100">
         <span className="text-slate-400">{icon}</span>
         <input
           id={id}
@@ -617,14 +617,14 @@ function PricingCalculator({
   const selectedSpool = spools.find((spool) => spool.id === selectedSpoolId);
 
   return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
+    <section className="rounded-2xl border border-slate-200/80 bg-surface p-4 shadow-sm sm:p-5">
       <div className="flex items-start justify-between gap-4">
         <SectionHeading
           eyebrow="Bambuddy materials"
           title="Print price calculator"
           description="Choose a filament and enter the print requirements."
         />
-        <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-50 text-violet-600">
+        <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-brass/10 text-brass">
           <Sparkles size={18} />
         </div>
       </div>
@@ -647,7 +647,7 @@ function PricingCalculator({
               id="filament-spool"
               value={selectedSpoolId}
               onChange={(event) => onSpoolChange(Number(event.target.value))}
-              className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-10 pr-20 text-sm font-medium text-slate-800 shadow-sm outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-100"
+              className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-surface py-2 pl-10 pr-20 text-sm font-medium text-slate-800 shadow-sm outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-100"
             >
               {spools.map((spool) => (
                 <option key={spool.id} value={spool.id}>
@@ -676,18 +676,18 @@ function PricingCalculator({
             </span>
           </div>
         ) : (
-          <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
+          <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-3 text-sm text-rose-300">
             No filament materials are available. Check the Bambuddy API response.
           </p>
         )}
         <p
           role={inventoryState === "fallback" ? "status" : undefined}
-          className={`mt-2 text-xs ${inventoryState === "fallback" ? "text-amber-700" : "text-slate-400"}`}
+          className={`mt-2 text-xs ${inventoryState === "fallback" ? "text-amber-300" : "text-slate-400"}`}
         >
           {inventoryState === "loading" ? "Loading Bambuddy materials..." : inventoryMessage}
         </p>
         {selectedSpool?.isLowStock ? (
-          <p role="status" className="mt-1 text-xs font-medium text-amber-700">
+          <p role="status" className="mt-1 text-xs font-medium text-amber-300">
             Low spool stock: {Math.round(selectedSpool.remainingGrams ?? 0)}g remaining.
           </p>
         ) : null}
@@ -770,12 +770,12 @@ function PricingCalculator({
         </dl>
       </details>
 
-      <div className="mt-4 flex items-end justify-between gap-4 rounded-xl bg-slate-950 p-4 text-white">
+      <div className="mt-4 flex items-end justify-between gap-4 rounded-xl bg-night p-4 text-cream">
         <div>
-          <p className="text-xs font-medium text-slate-400">Final Estimated Price (MMK)</p>
+          <p className="text-xs font-medium text-cream/65">Final Estimated Price (MMK)</p>
           <p className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{formatMMK(finalPrice)}</p>
         </div>
-        <div className="mb-1 grid size-9 place-items-center rounded-lg bg-white/10 text-emerald-300">
+        <div className="mb-1 grid size-9 place-items-center rounded-lg bg-cream/10 text-emerald-300">
           <Wallet size={17} />
         </div>
       </div>
@@ -802,14 +802,14 @@ function NewOrderForm({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
+    <section className="rounded-2xl border border-slate-200/80 bg-surface p-4 shadow-sm sm:p-5">
       <div className="flex items-start justify-between gap-4">
         <SectionHeading
           eyebrow="Custom print"
           title="Add a quoted print"
           description="Add the current calculator quote to this order."
         />
-        <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+        <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-400">
           <Plus size={19} />
         </div>
       </div>
@@ -822,7 +822,7 @@ function NewOrderForm({
           <label htmlFor="custom-print-name" className="mb-2 block text-sm font-medium text-slate-700">
             Print or model name
           </label>
-          <div className="flex h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 shadow-sm transition focus-within:border-slate-400 focus-within:ring-4 focus-within:ring-slate-100">
+          <div className="flex h-12 items-center gap-3 rounded-xl border border-slate-200 bg-surface px-3.5 shadow-sm transition focus-within:border-slate-400 focus-within:ring-4 focus-within:ring-slate-100">
             <FileBox size={17} className="shrink-0 text-slate-400" />
             <input
               id="custom-print-name"
@@ -843,7 +843,7 @@ function NewOrderForm({
         <button
           type="submit"
           disabled={disabled}
-          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-300 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brass px-4 text-sm font-semibold text-night shadow-sm transition hover:bg-brass-bright focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brass/40 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus size={17} />
           {disabled ? "Loading inventory..." : "Add custom print to cart"}
@@ -949,7 +949,7 @@ function OrderCard({
         : "Copy order code";
 
   return (
-    <article className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm transition hover:border-slate-300 hover:shadow-md">
+    <article className="rounded-xl border border-slate-200/80 bg-surface p-3 shadow-sm transition hover:border-slate-300 hover:shadow-md">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1">
           <span className="shrink-0 font-mono text-xs font-bold tracking-wide text-slate-900">
@@ -964,7 +964,7 @@ function OrderCard({
               copyState === "failed"
                 ? "text-rose-500"
                 : copyState === "copied"
-                  ? "text-emerald-600"
+                  ? "text-emerald-400"
                   : "text-slate-400 hover:text-slate-700"
             }`}
           >
@@ -991,7 +991,7 @@ function OrderCard({
       </div>
 
       <div className="mt-1.5 flex flex-wrap items-center gap-1">
-        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${order.documentType === "quotation" ? "bg-indigo-50 text-indigo-700 ring-indigo-200" : "bg-emerald-50 text-emerald-700 ring-emerald-200"}`}>
+        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${order.documentType === "quotation" ? "bg-indigo-500/10 text-indigo-300 ring-indigo-500/30" : "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30"}`}>
           {order.documentType === "quotation" ? "Quotation" : "Receipt"}
         </span>
         {order.documentType === "quotation" && getQuotationStatusMeta(order.quotationStatus) ? (
@@ -1002,7 +1002,7 @@ function OrderCard({
         <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${getPaymentStatusMeta(order.paymentStatus, order.paidAmount, order.price).className}`}>
           {getPaymentStatusMeta(order.paymentStatus, order.paidAmount, order.price).label}
         </span>
-        <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200">
+        <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300 ring-1 ring-inset ring-sky-500/30">
           {getOrderSourceLabel(order.source)}
         </span>
         {order.customerHandle ? (
@@ -1025,7 +1025,7 @@ function OrderCard({
                 +{moreItems} more
               </span>
             ) : null}
-            <span className={`ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${needsPrinting ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-500"}`}>
+            <span className={`ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${needsPrinting ? "bg-brass/15 text-brass" : "bg-slate-100 text-slate-500"}`}>
               {needsPrinting ? "3D print" : "Ready"}
             </span>
           </>
@@ -1035,8 +1035,8 @@ function OrderCard({
       </div>
 
       {hasOnlinePaymentAction ? (
-        <div className={`mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border px-2 py-1.5 ${order.paymentStatus === "rejected" ? "border-rose-200 bg-rose-50" : "border-amber-200 bg-amber-50"}`}>
-          <span className={`text-[10px] font-semibold ${order.paymentStatus === "rejected" ? "text-rose-800" : "text-amber-900"}`}>
+        <div className={`mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border px-2 py-1.5 ${order.paymentStatus === "rejected" ? "border-rose-500/30 bg-rose-500/10" : "border-amber-500/30 bg-amber-500/10"}`}>
+          <span className={`text-[10px] font-semibold ${order.paymentStatus === "rejected" ? "text-rose-200" : "text-amber-100"}`}>
             {order.paymentStatus === "rejected" ? "Payment rejected" : "Payment awaiting verification"}
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-1">
@@ -1045,7 +1045,7 @@ function OrderCard({
                 type="button"
                 disabled={paymentBusy}
                 onClick={() => void runPaymentAction(onOpenSlip)}
-                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 disabled:opacity-50"
+                className="rounded-md border border-slate-300 bg-surface px-2 py-1 text-[10px] font-semibold text-slate-700 disabled:opacity-50"
               >
                 View slip
               </button>
@@ -1056,7 +1056,7 @@ function OrderCard({
                   type="button"
                   disabled={paymentBusy}
                   onClick={() => void runPaymentAction(onVerifyPayment)}
-                  className="rounded-md bg-emerald-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  className="rounded-md bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                 >
                   {paymentBusy ? "Working..." : "Verify payment"}
                 </button>
@@ -1064,24 +1064,24 @@ function OrderCard({
                   type="button"
                   disabled={paymentBusy}
                   onClick={() => void runPaymentAction(onRejectPayment)}
-                  className="rounded-md border border-rose-200 bg-white px-2 py-1 text-[10px] font-semibold text-rose-700 disabled:opacity-50"
+                  className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[10px] font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
                 >
                   Reject
                 </button>
               </>
             ) : null}
           </div>
-          {paymentError ? <p role="alert" className="w-full text-[10px] font-medium text-rose-700">{paymentError}</p> : null}
+          {paymentError ? <p role="alert" className="w-full text-[10px] font-medium text-rose-300">{paymentError}</p> : null}
         </div>
       ) : hasBalanceAction ? (
         <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+          <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200 ring-1 ring-inset ring-amber-500/30">
             Balance: {formatMMK(order.balanceDue)}
           </span>
           <button
             type="button"
             onClick={() => onCollectBalance(order.id)}
-            className="rounded-md bg-emerald-600 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-emerald-700"
+            className="rounded-md bg-emerald-700 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-emerald-800"
           >
             Record Payment
           </button>
@@ -1093,7 +1093,7 @@ function OrderCard({
           <button
             type="button"
             onClick={() => void onAdvanceStatus(order.id)}
-            className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-slate-900 px-2.5 text-[11px] font-semibold text-white transition hover:bg-slate-700"
+            className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-brass px-2.5 text-[11px] font-semibold text-night transition hover:bg-brass-bright"
           >
             {advanceLabel}
           </button>
@@ -1142,19 +1142,19 @@ function OrderCard({
             </div>
             <div className="mt-1 flex items-center justify-between gap-2">
               <span>Balance</span>
-              <span className={`font-semibold ${order.balanceDue > 0 ? "text-amber-700" : "text-emerald-700"}`}>
+              <span className={`font-semibold ${order.balanceDue > 0 ? "text-amber-300" : "text-emerald-300"}`}>
                 {formatMMK(order.balanceDue)}
               </span>
             </div>
             {order.documentType === "quotation" && order.quotationDeposit > 0 && order.paidAmount === 0 ? (
               <div className="mt-1 flex items-center justify-between gap-2 border-t border-slate-200 pt-1">
                 <span>Deposit requested</span>
-                <span className="font-semibold text-amber-700">{formatMMK(order.quotationDeposit)}</span>
+                <span className="font-semibold text-amber-300">{formatMMK(order.quotationDeposit)}</span>
               </div>
             ) : null}
           </div>
           {order.payments.length > 0 ? (
-            <details className="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+            <details className="mt-2 rounded-lg border border-slate-200 bg-surface px-3 py-2">
               <summary className="cursor-pointer text-[11px] font-semibold text-slate-700">
                 Payment history ({order.payments.length})
               </summary>
@@ -1173,12 +1173,12 @@ function OrderCard({
             </details>
           ) : null}
           {order.items.some((item) => item.needs3DPrinting) ? (
-            <p className="mt-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-[10px] leading-4 text-violet-700">
+            <p className="mt-2 rounded-lg border border-brass/30 bg-brass/10 px-3 py-2 text-[10px] leading-4 text-brass">
               Slicer filename: {order.orderCode}_part.3mf
             </p>
           ) : null}
           {order.actualCost > 0 ? (
-            <div className="mt-2 space-y-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+            <div className="mt-2 space-y-1 rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs">
               <p className="flex justify-between gap-2 text-slate-500">
                 <span>Actual cost</span>
                 <span>{formatMMK(order.actualCost)}</span>
@@ -1195,7 +1195,7 @@ function OrderCard({
               <select
                 value={order.quotationStatus ?? "quoted"}
                 onChange={(event) => void onSetQuotationStatus(order.id, event.target.value as QuotationStatus)}
-                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700"
+                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-surface px-2 text-xs font-medium text-slate-700"
               >
                 <option value="draft">Draft</option>
                 <option value="quoted">Quoted</option>
@@ -1225,7 +1225,7 @@ function OrderCard({
             <button
               type="button"
               onClick={() => void onDelete(order)}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-500/30 px-2.5 py-2 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/10"
             >
               <Trash2 size={12} /> Delete
             </button>
@@ -1239,7 +1239,7 @@ function OrderCard({
             baseStatus: order.rawStatus,
             status: event.target.value as OrderRawStatus,
           })}
-          className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700"
+          className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-surface px-2 text-xs font-medium text-slate-700"
         >
           <option value="pending">{isOnline ? "New" : "Queued"}</option>
           <option value="printing">Printing</option>
@@ -1383,12 +1383,12 @@ function OrderBoard({
             onClick={() => setOrderFilter(option.id)}
             className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${
               orderFilter === option.id
-                ? "border-slate-900 bg-slate-900 text-white shadow-sm"
-                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                ? "border-cream bg-cream text-night shadow-sm"
+                : "border-slate-200 bg-surface text-slate-600 hover:border-slate-300 hover:bg-slate-50"
             }`}
           >
             {option.label}
-            <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${orderFilter === option.id ? "bg-white/15 text-white" : "bg-slate-100 text-slate-500"}`}>
+            <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${orderFilter === option.id ? "bg-night/10 text-night" : "bg-slate-100 text-slate-500"}`}>
               {option.count}
             </span>
           </button>
@@ -1408,12 +1408,12 @@ function OrderBoard({
             >
               <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200/70 bg-slate-100/95 px-3 py-2 backdrop-blur">
                 <div className="flex items-center gap-2">
-                  <span className={`grid size-6 place-items-center rounded-md bg-white shadow-sm ${status.badge.split(" ")[1]}`}>
+                  <span className={`grid size-6 place-items-center rounded-md bg-surface shadow-sm ${status.badge.split(" ")[1]}`}>
                     {icon}
                   </span>
                   <h3 className="text-xs font-semibold text-slate-800">{title}</h3>
                 </div>
-                <span className="grid size-5 place-items-center rounded-full bg-white text-[10px] font-semibold text-slate-500 shadow-sm">
+                <span className="grid size-5 place-items-center rounded-full bg-surface text-[10px] font-semibold text-slate-500 shadow-sm">
                   {columnOrders.length}
                 </span>
               </header>
@@ -2799,15 +2799,15 @@ export function POSWorkspace() {
   }
 
   return (
-    <main className="min-h-screen min-w-0 overflow-x-hidden bg-[#f3f5f8] text-slate-900 print:bg-white print:p-0">
+    <main className="pos-workspace min-h-screen min-w-0 overflow-x-hidden bg-paper text-ink print:bg-white print:p-0">
       <div className="studio-pos-content min-w-0 overflow-x-hidden">
         <div className="min-h-screen min-w-0 overflow-x-hidden lg:flex print:hidden">
-          <aside className={`hidden shrink-0 flex-col border-r border-white/5 bg-slate-950 text-slate-200 transition-[width] duration-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:h-dvh ${sidebarCollapsed ? "lg:w-[72px]" : "lg:w-60"}`}>
-            <Link href="/" className={`flex h-[72px] items-center gap-3 border-b border-white/10 ${sidebarCollapsed ? "justify-center px-3" : "px-5"}`} aria-label="Yein Store home">
+          <aside className={`hidden shrink-0 flex-col border-r border-cream/10 bg-night text-cream transition-[width] duration-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:h-dvh ${sidebarCollapsed ? "lg:w-[72px]" : "lg:w-60"}`}>
+            <Link href="/" className={`flex h-[72px] items-center gap-3 border-b border-cream/10 ${sidebarCollapsed ? "justify-center px-3" : "px-5"}`} aria-label="Yein Store home">
               <BrandLogo className="size-10 rounded-xl" />
               <div className={sidebarCollapsed ? "hidden" : "min-w-0"}>
-                <span className="block text-sm font-black tracking-wide text-white">YEIN POS</span>
-                <span className="block text-[11px] text-slate-400">Admin workspace</span>
+                <span className="block font-display text-sm font-bold tracking-[0.08em] text-cream">YEIN POS</span>
+                <span className="block text-[11px] text-cream/60">Admin workspace</span>
               </div>
             </Link>
             <button
@@ -2815,7 +2815,7 @@ export function POSWorkspace() {
               onClick={toggleSidebar}
               aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="absolute -right-3 top-[52px] z-50 grid size-7 place-items-center rounded-full border border-slate-300 bg-white text-slate-600 shadow-md transition hover:text-slate-950"
+              className="absolute -right-3 top-[52px] z-50 grid size-7 place-items-center rounded-full border border-line-strong bg-surface text-ink shadow-md transition hover:bg-surface-muted"
             >
               {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
             </button>
@@ -2837,36 +2837,36 @@ export function POSWorkspace() {
                     aria-current={activeView === view.id ? "page" : undefined}
                     title={sidebarCollapsed ? view.label : undefined}
                     className={`relative flex w-full items-center gap-3 rounded-xl py-3 text-left text-sm font-medium transition ${sidebarCollapsed ? "justify-center px-2" : "px-3"} ${
-                      activeView === view.id ? "bg-white text-slate-950 shadow-sm" : "text-slate-300 hover:bg-white/10 hover:text-white"
+                      activeView === view.id ? "bg-cream text-night shadow-sm" : "text-cream/70 hover:bg-cream/10 hover:text-cream"
                     }`}
                   >
-                    <span className={`grid size-8 place-items-center rounded-lg ${activeView === view.id ? "bg-slate-900 text-white" : "bg-white/5 text-slate-300"}`}>
+                    <span className={`grid size-8 place-items-center rounded-lg ${activeView === view.id ? "bg-night text-cream" : "bg-cream/5 text-cream/70"}`}>
                       <Icon size={16} />
                     </span>
                     <span className={sidebarCollapsed ? "hidden" : "flex-1"}>{view.label}</span>
-                    {badge > 0 ? <span className={`${sidebarCollapsed ? "absolute right-1 top-1 min-w-4 rounded-full text-center" : "rounded-full"} px-1.5 py-0.5 text-[10px] font-bold ${activeView === view.id ? "bg-violet-100 text-violet-800" : "bg-violet-600 text-white"}`}>{badge}</span> : null}
+                    {badge > 0 ? <span className={`${sidebarCollapsed ? "absolute right-1 top-1 min-w-4 rounded-full text-center" : "rounded-full"} px-1.5 py-0.5 text-[10px] font-bold ${activeView === view.id ? "bg-brass text-night" : "bg-brass text-night"}`}>{badge}</span> : null}
                   </button>
                 );
               })}
             </nav>
-            <div className="shrink-0 space-y-2 border-t border-white/10 p-3">
-              <Link href="/" title={sidebarCollapsed ? "Storefront" : undefined} className={`flex items-center gap-3 rounded-lg py-2.5 text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white ${sidebarCollapsed ? "justify-center px-2" : "px-3"}`}>
+            <div className="shrink-0 space-y-2 border-t border-cream/10 p-3">
+              <Link href="/" title={sidebarCollapsed ? "Storefront" : undefined} className={`flex items-center gap-3 rounded-lg py-2.5 text-xs font-medium text-cream/70 hover:bg-cream/10 hover:text-cream ${sidebarCollapsed ? "justify-center px-2" : "px-3"}`}>
                 <Store size={16} /> {sidebarCollapsed ? null : <>Storefront <span className="ml-auto">↗</span></>}
               </Link>
               {signOutError ? <p role="alert" className="px-3 text-xs text-rose-300">{signOutError}</p> : null}
-              <button type="button" title={sidebarCollapsed ? "Sign out" : undefined} onClick={() => void handleSignOut()} disabled={signOutBusy} className={`flex w-full items-center gap-3 rounded-lg py-2.5 text-left text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-50 ${sidebarCollapsed ? "justify-center px-2" : "px-3"}`}>
+              <button type="button" title={sidebarCollapsed ? "Sign out" : undefined} onClick={() => void handleSignOut()} disabled={signOutBusy} className={`flex w-full items-center gap-3 rounded-lg py-2.5 text-left text-xs font-medium text-cream/70 hover:bg-cream/10 hover:text-cream disabled:opacity-50 ${sidebarCollapsed ? "justify-center px-2" : "px-3"}`}>
                 <LogOut size={16} /> {sidebarCollapsed ? null : (signOutBusy ? "Signing out..." : "Sign out")}
               </button>
             </div>
           </aside>
 
           <div className={`flex min-w-0 flex-1 flex-col transition-[padding] duration-200 ${sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-60"}`}>
-            <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-3 py-2 shadow-[0_1px_12px_rgba(15,23,42,0.04)] backdrop-blur sm:px-5 print:hidden">
+            <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-line bg-surface/95 px-3 py-2 shadow-[0_1px_12px_rgba(27,23,20,0.05)] backdrop-blur sm:px-5 print:hidden">
               <div className="flex min-w-0 items-center gap-3">
                 <BrandLogo className="size-9 rounded-xl lg:hidden" />
                 <div className="min-w-0">
                   <p className="hidden text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400 sm:block">Yein Studio</p>
-                  <span className="block truncate text-sm font-bold text-slate-900 sm:text-base">{activeViewTitle}</span>
+                  <span className="block truncate font-display text-sm font-bold text-ink sm:text-base">{activeViewTitle}</span>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -2875,8 +2875,8 @@ export function POSWorkspace() {
                   const isStale = ageMs === null ? true : ageMs > SYNC_STALE_MS;
                   const online = Boolean(syncHealth?.printer_online) && !isStale;
                   const label = !syncHealth ? "No sync data" : isStale ? "Sync stale" : syncHealth.printer_online ? "Printer online" : "Printer offline";
-                  const tone = online ? "border-emerald-200 bg-emerald-50" : isStale ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50";
-                  const dot = online ? "bg-emerald-500" : isStale ? "bg-amber-500" : "bg-slate-400";
+                  const tone = online ? "border-emerald-500/30 bg-emerald-500/10" : isStale ? "border-amber-500/30 bg-amber-500/10" : "border-line bg-surface-muted";
+                  const dot = online ? "bg-emerald-400" : isStale ? "bg-amber-400" : "bg-slate-400";
                   const title = !syncHealth
                     ? "No Bambuddy sync record yet. Start the Studio Sync sidecar."
                     : [
@@ -2899,21 +2899,21 @@ export function POSWorkspace() {
                     </div>
                   );
                 })()}
-                <Link href="/" aria-label="Open storefront" className="grid size-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 lg:hidden">
+                <Link href="/" aria-label="Open storefront" className="grid size-10 place-items-center rounded-xl border border-slate-200 bg-surface text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 lg:hidden">
                   <Store size={17} />
                 </Link>
-                <button type="button" aria-label="Sign out" onClick={() => void handleSignOut()} disabled={signOutBusy} className="grid size-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 lg:hidden">
+                <button type="button" aria-label="Sign out" onClick={() => void handleSignOut()} disabled={signOutBusy} className="grid size-10 place-items-center rounded-xl border border-slate-200 bg-surface text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 lg:hidden">
                   <LogOut size={17} />
                 </button>
               </div>
             </header>
             {newOrderNotice ? (
-              <div role="status" aria-live="polite" className="fixed right-4 top-16 z-40 max-w-sm rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900 shadow-lg print:hidden">
+              <div role="status" aria-live="polite" className="fixed right-4 top-16 z-40 max-w-sm rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-100 shadow-lg print:hidden">
                 {newOrderNotice}
               </div>
             ) : null}
             {signOutError ? (
-              <p role="alert" className="fixed bottom-20 left-4 right-4 z-40 rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 shadow-lg sm:bottom-4 sm:left-auto sm:right-4 sm:max-w-sm print:hidden">
+              <p role="alert" className="fixed bottom-20 left-4 right-4 z-40 rounded-xl bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-200 shadow-lg sm:bottom-4 sm:left-auto sm:right-4 sm:max-w-sm print:hidden">
                 {signOutError}
               </p>
             ) : null}
@@ -2924,18 +2924,18 @@ export function POSWorkspace() {
           <>
             <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_390px] print:hidden">
               <section className="min-w-0">
-                <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-[11px] text-violet-900">
-                  <span className="font-bold uppercase tracking-[0.12em] text-violet-700">Walk-in / multi-item order</span>
+                <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-brass/30 bg-brass/10 px-4 py-2.5 text-[11px] text-brass-strong">
+                  <span className="font-bold uppercase tracking-[0.12em] text-brass">Walk-in / multi-item order</span>
                   <span>1. Add every item</span>
                   <span>2. Choose Document: Quotation or Receipt</span>
                   <span>3. Save, then record payments &amp; link prints in Orders → Print board</span>
                 </div>
-                <div className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
+                <div className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-surface p-1.5 shadow-[0_8px_24px_rgba(27,23,20,0.05)]">
                   <button
                     type="button"
                     onClick={() => setAddTab("products")}
                     aria-pressed={addTab === "products"}
-                    className={`min-h-11 rounded-xl px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${addTab === "products" ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}
+                    className={`min-h-11 rounded-xl px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${addTab === "products" ? "bg-cream text-night shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}
                   >
                     Ready-made
                   </button>
@@ -2943,7 +2943,7 @@ export function POSWorkspace() {
                     type="button"
                     onClick={() => setAddTab("custom")}
                     aria-pressed={addTab === "custom"}
-                    className={`min-h-11 rounded-xl px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${addTab === "custom" ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}
+                    className={`min-h-11 rounded-xl px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${addTab === "custom" ? "bg-cream text-night shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}
                   >
                     3D Print
                   </button>
@@ -2951,7 +2951,7 @@ export function POSWorkspace() {
                     type="button"
                     onClick={() => setAddTab("manual")}
                     aria-pressed={addTab === "manual"}
-                    className={`min-h-11 rounded-xl px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${addTab === "manual" ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}
+                    className={`min-h-11 rounded-xl px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${addTab === "manual" ? "bg-cream text-night shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}
                   >
                     Manual
                   </button>
@@ -2987,7 +2987,7 @@ export function POSWorkspace() {
                     />
                   </div>
                 ) : addTab === "products" ? (
-                  <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                  <section className="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6">
                     <div className="mb-4">
                       <SectionHeading
                         eyebrow="Ready-made catalog"
@@ -3005,7 +3005,7 @@ export function POSWorkspace() {
                       />
                     </label>
                     {productsError ? (
-                      <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{productsError}</p>
+                      <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-300">{productsError}</p>
                     ) : productsLoading ? (
                       <p className="py-8 text-center text-sm text-slate-500">Loading inventory...</p>
                     ) : filteredProducts.length === 0 ? (
@@ -3021,9 +3021,9 @@ export function POSWorkspace() {
                               type="button"
                               disabled={product.stock === 0 || inCart >= product.stock || orderComplete}
                               onClick={() => addProduct(product)}
-                              className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white text-left transition hover:border-violet-300 hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
+                              className="group relative overflow-hidden rounded-xl border border-slate-200 bg-surface text-left transition hover:border-brass/60 hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
                             >
-                              {inCart > 0 ? <span className="absolute right-2 top-2 z-10 rounded-full bg-violet-600 px-2 py-1 text-[10px] font-bold text-white">{inCart} in cart</span> : null}
+                              {inCart > 0 ? <span className="absolute right-2 top-2 z-10 rounded-full bg-brass px-2 py-1 text-[10px] font-bold text-night">{inCart} in cart</span> : null}
                               <div className="relative aspect-[4/3] bg-slate-100">
                                 {isCloudinaryImage(product.image_url) ? (
                                   <Image src={product.image_url} alt={product.name} fill sizes="(max-width: 640px) 100vw, 50vw" className="object-cover" />
@@ -3035,7 +3035,7 @@ export function POSWorkspace() {
                                 <h3 className="truncate text-sm font-semibold text-slate-900">{product.name}</h3>
                                 <div className="flex items-center justify-between gap-2">
                                   <p className="text-sm font-bold tabular-nums text-slate-800">{formatMMK(product.price)}</p>
-                                  <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${product.stock > 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
+                                  <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${product.stock > 0 ? "bg-emerald-500/10 text-emerald-300" : "bg-rose-500/10 text-rose-300"}`}>
                                     {product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}
                                   </span>
                                 </div>
@@ -3047,7 +3047,7 @@ export function POSWorkspace() {
                     )}
                   </section>
                 ) : (
-                  <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                  <section className="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6">
                     <SectionHeading
                       eyebrow="Quick entry"
                       title="Add a manual item"
@@ -3112,7 +3112,7 @@ export function POSWorkspace() {
                           checked={manualItemNeedsPrinting}
                           disabled={orderComplete}
                           onChange={(event) => setManualItemNeedsPrinting(event.target.checked)}
-                          className="mt-0.5 size-4 rounded border-slate-300 accent-violet-600"
+                          className="mt-0.5 size-4 rounded border-slate-300 accent-brass"
                         />
                         <span>
                           <span className="block font-semibold">Needs 3D Printing</span>
@@ -3122,7 +3122,7 @@ export function POSWorkspace() {
                       <button
                         type="submit"
                         disabled={orderComplete}
-                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
+                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brass px-4 text-sm font-semibold text-night hover:bg-brass-bright disabled:opacity-50"
                       >
                         <Plus size={16} /> Add manual item to cart
                       </button>
@@ -3131,7 +3131,7 @@ export function POSWorkspace() {
                 )}
               </section>
 
-              <section id="pos-checkout" className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:sticky lg:top-[4.5rem]">
+              <section id="pos-checkout" className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm sm:p-5 lg:sticky lg:top-[4.5rem]">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Current ticket</p>
@@ -3167,7 +3167,7 @@ export function POSWorkspace() {
                         <button type="button" aria-label={`Increase ${item.name} quantity`} disabled={orderComplete || (item.productId ? (products.find((p) => p.id === item.productId)?.stock ?? 0) <= item.quantity : false)} onClick={() => updateQuantity(item, item.quantity + 1)} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-50">+</button>
                       </div>
                       <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-slate-700">{formatMMK(item.price * item.quantity)}</span>
-                      <button type="button" aria-label={`Remove ${item.name}`} disabled={orderComplete} onClick={() => updateQuantity(item, 0)} className="grid size-8 place-items-center rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-50"><Trash2 size={16} /></button>
+                      <button type="button" aria-label={`Remove ${item.name}`} disabled={orderComplete} onClick={() => updateQuantity(item, 0)} className="grid size-8 place-items-center rounded-lg text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"><Trash2 size={16} /></button>
                     </div>
                   ))}
                 </div>
@@ -3197,8 +3197,8 @@ export function POSWorkspace() {
                         onClick={() => setOrderSource(source.value)}
                         className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                           orderSource === source.value
-                            ? "border-slate-900 bg-slate-900 text-white"
-                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            ? "border-brass bg-brass text-night"
+                            : "border-slate-200 bg-surface text-slate-600 hover:bg-slate-50"
                         } disabled:opacity-60`}
                       >
                         {source.label}
@@ -3239,7 +3239,7 @@ export function POSWorkspace() {
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <label className="block text-xs font-semibold text-slate-700">
                     Document
-                    <select value={documentType} disabled={orderComplete} onChange={(event) => setDocumentType(event.target.value as "QUOTATION" | "RECEIPT")} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                    <select value={documentType} disabled={orderComplete} onChange={(event) => setDocumentType(event.target.value as "QUOTATION" | "RECEIPT")} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-surface px-3 text-sm">
                       <option value="QUOTATION">Quotation</option>
                       <option value="RECEIPT">Receipt</option>
                     </select>
@@ -3247,7 +3247,7 @@ export function POSWorkspace() {
                   {documentType === "QUOTATION" ? (
                     <label className="block text-xs font-semibold text-slate-700">
                       Quotation Status
-                      <select value={quotationStatusInput} disabled={orderComplete} onChange={(event) => setQuotationStatusInput(event.target.value as QuotationStatus)} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                      <select value={quotationStatusInput} disabled={orderComplete} onChange={(event) => setQuotationStatusInput(event.target.value as QuotationStatus)} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-surface px-3 text-sm">
                         <option value="draft">Draft</option>
                         <option value="quoted">Quoted</option>
                         <option value="confirmed">Confirmed</option>
@@ -3288,8 +3288,8 @@ export function POSWorkspace() {
                         onClick={() => setPaymentMode(mode.value)}
                         className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                           paymentMode === mode.value
-                            ? "border-slate-900 bg-slate-900 text-white"
-                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            ? "border-brass bg-brass text-night"
+                            : "border-slate-200 bg-surface text-slate-600 hover:bg-slate-50"
                         } disabled:opacity-60`}
                       >
                         {mode.label}
@@ -3336,22 +3336,22 @@ export function POSWorkspace() {
                     <span>{requestedAmountLabel}</span>
                     <span>{formatMMK(paidAmount)}</span>
                   </div>
-                  <div className="flex items-center justify-between font-semibold text-amber-800">
+                  <div className="flex items-center justify-between font-semibold text-amber-200">
                     <span>{remainingAmountLabel}</span>
                     <span>{formatMMK(balanceDue)}</span>
                   </div>
                 </div>
-                {orderError ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{orderError}</p> : null}
+                {orderError ? <p role="alert" className="mt-4 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-300">{orderError}</p> : null}
                 {orderComplete && createdOrder ? (
-                  <section className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4" aria-live="polite">
+                  <section className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4" aria-live="polite">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <p className="text-sm font-bold text-emerald-900">{documentType === "QUOTATION" ? "Quotation saved successfully" : "Order saved successfully"}</p>
-                        <p className="mt-1 text-xs text-emerald-800">
+                        <p className="text-sm font-bold text-emerald-100">{documentType === "QUOTATION" ? "Quotation saved successfully" : "Order saved successfully"}</p>
+                        <p className="mt-1 text-xs text-emerald-200/90">
                           {createdOrder.code} - {getOrderSourceLabel(orderSource)} - Total {formatMMK(netTotal)}
                         </p>
                       </div>
-                      <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
+                      <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-semibold text-emerald-100 ring-1 ring-inset ring-emerald-500/30">
                         {documentType === "QUOTATION"
                           ? (balanceDue > 0 && paidAmount > 0
                             ? `Deposit requested ${formatMMK(paidAmount)} - Balance ${formatMMK(balanceDue)}`
@@ -3359,7 +3359,7 @@ export function POSWorkspace() {
                           : `Paid ${formatMMK(paidAmount)} - Due ${formatMMK(balanceDue)}`}
                       </span>
                     </div>
-                    <p className="mt-3 rounded-lg bg-white/70 px-3 py-2 text-[11px] leading-4 text-emerald-900">
+                    <p className="mt-3 rounded-lg bg-night/30 px-3 py-2 text-[11px] leading-4 text-emerald-100">
                       {documentType === "QUOTATION"
                         ? "Next: share or print this quotation. Record the deposit or full payment from Orders → Print board → Record Payment. Unpaid quotations stay out of Finance until they are confirmed."
                         : cart.some((item) => item.needs3DPrinting)
@@ -3370,14 +3370,14 @@ export function POSWorkspace() {
                       <button
                         type="button"
                         onClick={() => void copyVoucherLink()}
-                        className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                        className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/20"
                       >
                         Copy E-Voucher Link
                       </button>
                       <button
                         type="button"
                         onClick={() => void copyCustomerMessage()}
-                        className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                        className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/20"
                       >
                         Copy Burmese Chat Message
                       </button>
@@ -3385,7 +3385,7 @@ export function POSWorkspace() {
                         href={`/receipt/${createdOrder.id}${createdOrder.receiptToken ? `?token=${encodeURIComponent(createdOrder.receiptToken)}` : ""}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-center text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                        className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-center text-xs font-semibold text-emerald-100 hover:bg-emerald-500/20"
                       >
                         Open E-Voucher
                       </a>
@@ -3401,16 +3401,16 @@ export function POSWorkspace() {
                         onClick={() => {
                           switchPosView("orders");
                         }}
-                        className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 sm:col-span-2"
+                        className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/20 sm:col-span-2"
                       >
                         Open Orders board
                       </button>
                     </div>
-                    {shareStatus ? <p role="status" className="mt-2 text-xs text-emerald-800">{shareStatus}</p> : null}
+                    {shareStatus ? <p role="status" className="mt-2 text-xs text-emerald-200">{shareStatus}</p> : null}
                   </section>
                 ) : null}
                 <div className="mt-4 grid shrink-0 gap-2">
-                  <button type="button" onClick={completeOrder} disabled={orderBusy || orderComplete || cart.length === 0} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300">
+                  <button type="button" onClick={completeOrder} disabled={orderBusy || orderComplete || cart.length === 0} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brass px-4 text-sm font-semibold text-night hover:bg-brass-bright disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500">
                     <Printer size={17} />{orderBusy ? "Saving receipt..." : orderComplete ? (documentType === "QUOTATION" ? "Quotation ready" : "Order saved") : (documentType === "QUOTATION" ? "Create Quotation" : "Complete Order")}
                   </button>
                   {orderComplete ? <button type="button" onClick={startNewOrder} className="h-11 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50">Start a new order</button> : null}
@@ -3421,15 +3421,15 @@ export function POSWorkspace() {
               <button
                 type="button"
                 onClick={() => document.getElementById("pos-checkout")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-3 right-3 z-30 flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-950 px-4 text-left text-white shadow-[0_12px_32px_rgba(15,23,42,0.28)] lg:hidden"
+                className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-3 right-3 z-30 flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-line-strong bg-cream px-4 text-left text-night shadow-[0_12px_32px_rgba(0,0,0,0.45)] lg:hidden"
               >
                 <span>
-                  <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">Current cart</span>
+                  <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-night/60">Current cart</span>
                   <span className="mt-0.5 block text-sm font-bold">{cart.reduce((count, item) => count + item.quantity, 0)} items</span>
                 </span>
                 <span className="flex items-center gap-3">
                   <span className="text-sm font-bold tabular-nums">{formatMMK(netTotal)}</span>
-                  <span className="grid size-9 place-items-center rounded-xl bg-violet-500">
+                  <span className="grid size-9 place-items-center rounded-xl bg-brass">
                     <ArrowUpRight size={17} />
                   </span>
                 </span>
@@ -3439,7 +3439,7 @@ export function POSWorkspace() {
         ) : activeView === "orders" ? (
           <div className="space-y-6 print:hidden">
             {ordersError ? (
-              <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
+              <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-300">
                 Orders board: {ordersError}
               </p>
             ) : null}
@@ -3461,13 +3461,13 @@ export function POSWorkspace() {
           </div>
         ) : activeView === "inventory" ? (
           <>
-          <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
+          <section className="mb-5 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6 print:hidden">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
               <SectionHeading eyebrow="Spoolman · live cache" title="Filament stock" description="Read-only spool balance and estimated material cost from the latest sync." />
               <span className="text-xs font-medium text-slate-500">{spools.length} materials</span>
             </div>
             {inventoryState === "fallback" ? (
-              <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-800">
+              <p role="status" className="mb-4 rounded-xl bg-amber-500/10 p-3 text-xs font-medium text-amber-200">
                 Live spool balances are unavailable. Showing fallback pricing defaults only; verify inventory in Spoolman before quoting.
               </p>
             ) : null}
@@ -3490,7 +3490,7 @@ export function POSWorkspace() {
                         <p className="truncate text-sm font-semibold text-slate-900">{spool.name}</p>
                         <p className="mt-1 text-xs tabular-nums text-slate-500">{hasBalance ? `${Math.round(remaining).toLocaleString()}g remaining` : "Balance unavailable"} · {formatMMK(spool.priceMMK / Math.max(spool.weightGrams, 1), 2)}/g</p>
                       </div>
-                      {lowStock ? <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800">Low stock</span> : null}
+                      {lowStock ? <span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-200">Low stock</span> : null}
                     </article>
                   );
                 })}
@@ -3498,7 +3498,7 @@ export function POSWorkspace() {
             )}
           </section>
           <section className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)] print:hidden">
-            <form onSubmit={handleCreateProduct} className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <form onSubmit={handleCreateProduct} className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6">
               <SectionHeading eyebrow="No-code catalog" title="Add new product" description="Publish a ready-made item without changing application code." />
               <label className="block text-sm font-medium text-slate-700">Item name
                 <input required maxLength={120} value={productForm.name} onChange={(event) => setProductForm((form) => ({ ...form, name: event.target.value }))} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" />
@@ -3518,17 +3518,17 @@ export function POSWorkspace() {
                 <input required type="url" pattern="https://res\.cloudinary\.com/.+" value={productForm.image_url} onChange={(event) => setProductForm((form) => ({ ...form, image_url: event.target.value }))} placeholder="https://res.cloudinary.com/..." className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" />
               </label>
               {inventoryMessageText ? <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{inventoryMessageText}</p> : null}
-              <button type="submit" disabled={productBusy} className="h-12 w-full rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">{productBusy ? "Saving..." : "Add product"}</button>
+              <button type="submit" disabled={productBusy} className="h-12 w-full rounded-xl bg-brass px-4 text-sm font-semibold text-night hover:bg-brass-bright disabled:opacity-50">{productBusy ? "Saving..." : "Add product"}</button>
             </form>
 
-            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6">
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <SectionHeading eyebrow="Live stock" title="Current inventory" description="Update quantity or remove an item from the storefront." />
                 <span className="text-sm text-slate-500">
                   {products.length} {products.length === 1 ? "product" : "products"}
                 </span>
               </div>
-              {productsError ? <p role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{productsError}</p> : null}
+              {productsError ? <p role="alert" className="mb-4 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-300">{productsError}</p> : null}
               {productsLoading ? <p className="py-8 text-center text-sm text-slate-500">Loading inventory...</p> : products.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No products in inventory yet.</p> : (
                 <>
                   <div className="space-y-3 md:hidden">
@@ -3555,7 +3555,7 @@ export function POSWorkspace() {
                               </div>
                               <div className="flex items-center gap-1">
                                 <button type="button" disabled={busyProductId === product.id} onClick={() => openProductEdit(product)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Edit</button>
-                                <button type="button" disabled={busyProductId === product.id} onClick={() => void deleteProduct(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Delete</button>
+                                <button type="button" disabled={busyProductId === product.id} onClick={() => void deleteProduct(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/10 disabled:opacity-50">Delete</button>
                               </div>
                             </div>
                           </div>
@@ -3592,7 +3592,7 @@ export function POSWorkspace() {
                             <td className="py-3">
                               <div className="flex items-center gap-1">
                                 <button type="button" disabled={busyProductId === product.id} onClick={() => openProductEdit(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">Edit</button>
-                                <button type="button" disabled={busyProductId === product.id} onClick={() => void deleteProduct(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Delete</button>
+                                <button type="button" disabled={busyProductId === product.id} onClick={() => void deleteProduct(product)} className="rounded-lg px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/10 disabled:opacity-50">Delete</button>
                               </div>
                             </td>
                           </tr>
@@ -3608,7 +3608,7 @@ export function POSWorkspace() {
           </>
         ) : activeView === "history" ? (
           <section className="space-y-5 print:hidden">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <SectionHeading
                   eyebrow="Bambuddy print runs"
@@ -3645,7 +3645,7 @@ export function POSWorkspace() {
                       setPrintHistoryStatus(event.target.value as "all" | "printing" | "completed" | "failed" | "cancelled");
                       setSelectedHistoryIds({});
                     }}
-                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
+                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-3 text-sm"
                   >
                     <option value="all">All statuses</option>
                     <option value="printing">Printing</option>
@@ -3662,7 +3662,7 @@ export function POSWorkspace() {
                       setPrintHistoryPeriod(event.target.value as "all" | "today" | "30d");
                       setSelectedHistoryIds({});
                     }}
-                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
+                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-3 text-sm"
                   >
                     <option value="all">All time</option>
                     <option value="today">Today</option>
@@ -3670,16 +3670,16 @@ export function POSWorkspace() {
                   </select>
                 </label>
                 <div className="flex items-end gap-2">
-                  <button type="button" onClick={() => void bulkSetPrintRunPnl(false)} className="h-10 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
+                  <button type="button" onClick={() => void bulkSetPrintRunPnl(false)} className="h-10 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/15">
                     Include in P&amp;L
                   </button>
-                  <button type="button" onClick={() => void bulkSetPrintRunPnl(true)} className="h-10 rounded-lg border border-amber-200 bg-amber-50 px-3 text-xs font-semibold text-amber-800 hover:bg-amber-100">
+                  <button type="button" onClick={() => void bulkSetPrintRunPnl(true)} className="h-10 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 text-xs font-semibold text-amber-200 hover:bg-amber-500/15">
                     Exclude from P&amp;L
                   </button>
                 </div>
               </div>
 
-              {printHistoryError ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{printHistoryError}</p> : null}
+              {printHistoryError ? <p role="alert" className="mt-4 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-300">{printHistoryError}</p> : null}
 
               <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
                 <div className="overflow-hidden rounded-xl border border-slate-200">
@@ -3719,7 +3719,7 @@ export function POSWorkspace() {
                         ) : printHistory.map((run) => {
                           const selected = selectedPrintRunId === run.id;
                           return (
-                            <tr key={run.id} className={selected ? "bg-violet-50/60" : "hover:bg-slate-50"}>
+                            <tr key={run.id} className={selected ? "bg-brass/15" : "hover:bg-slate-50"}>
                               <td className="px-4 py-3">
                                 <input
                                   type="checkbox"
@@ -3740,7 +3740,7 @@ export function POSWorkspace() {
                                 <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${printRunStatusTone(run.status)}`}>{run.status}</span>
                               </td>
                               <td className="px-4 py-3 text-right tabular-nums text-slate-700">{formatMMK(run.total_cost)}</td>
-                              <td className={`px-4 py-3 text-right tabular-nums font-semibold ${run.estimated_profit === null ? "text-slate-400" : run.estimated_profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                              <td className={`px-4 py-3 text-right tabular-nums font-semibold ${run.estimated_profit === null ? "text-slate-400" : run.estimated_profit >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
                                 {run.estimated_profit === null ? "—" : formatMMK(run.estimated_profit)}
                               </td>
                               <td className="px-4 py-3">
@@ -3748,7 +3748,7 @@ export function POSWorkspace() {
                                   type="button"
                                   disabled={printHistoryBusyId === run.id}
                                   onClick={() => void togglePrintRunPnl(run, !run.exclude_from_pnl)}
-                                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50 ${run.exclude_from_pnl ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}
+                                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50 ${run.exclude_from_pnl ? "bg-amber-500/15 text-amber-200" : "bg-emerald-500/15 text-emerald-200"}`}
                                 >
                                   {run.exclude_from_pnl ? "Excluded" : "Included"}
                                 </button>
@@ -3773,7 +3773,7 @@ export function POSWorkspace() {
                           <h3 className="mt-1 break-words text-base font-semibold text-slate-950">{run.filename}</h3>
                           <div className="mt-2 flex flex-wrap gap-2">
                             <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${printRunStatusTone(run.status)}`}>{run.status}</span>
-                            <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${run.exclude_from_pnl ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>
+                            <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${run.exclude_from_pnl ? "bg-amber-500/15 text-amber-200" : "bg-emerald-500/15 text-emerald-200"}`}>
                               {run.exclude_from_pnl ? "Excluded from P&L" : "Included in P&L"}
                             </span>
                             {run.is_internal ? <span className="inline-flex rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700">Internal</span> : null}
@@ -3795,11 +3795,11 @@ export function POSWorkspace() {
                           <div><dt className="text-xs text-slate-500">Linked order</dt><dd className="font-medium text-slate-900">{run.order_code ? `${run.order_code}${run.order_customer ? ` · ${run.order_customer}` : ""}` : "Unlinked"}</dd></div>
                         </dl>
 
-                        <div className="rounded-xl border border-slate-200 bg-white p-4">
+                        <div className="rounded-xl border border-slate-200 bg-surface p-4">
                           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Auto profit</p>
                           {run.order_id ? (
                             <>
-                              <p className={`mt-2 text-2xl font-bold ${profitValue !== null && profitValue >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                              <p className={`mt-2 text-2xl font-bold ${profitValue !== null && profitValue >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
                                 {profitValue === null ? "—" : formatMMK(profitValue)}
                               </p>
                               <p className="mt-1 text-xs text-slate-500">
@@ -3822,7 +3822,7 @@ export function POSWorkspace() {
                             type="button"
                             disabled={printHistoryBusyId === run.id}
                             onClick={() => void togglePrintRunPnl(run, !run.exclude_from_pnl)}
-                            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                            className="rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                           >
                             {run.exclude_from_pnl ? "Include in P&L" : "Exclude from P&L"}
                           </button>
@@ -3832,7 +3832,7 @@ export function POSWorkspace() {
                                 aria-label={`Order for ${run.filename}`}
                                 value={historyLinkTarget}
                                 onChange={(event) => setHistoryLinkTarget(event.target.value)}
-                                className="h-10 min-w-52 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700"
+                                className="h-10 min-w-52 rounded-lg border border-slate-200 bg-surface px-3 text-xs text-slate-700"
                               >
                                 <option value="">Select POS order</option>
                                 {orders.map((order) => (
@@ -3845,7 +3845,7 @@ export function POSWorkspace() {
                                 type="button"
                                 disabled={printHistoryBusyId === run.id || !historyLinkTarget}
                                 onClick={() => void linkHistoryPrintRun(run)}
-                                className="h-10 rounded-lg bg-violet-600 px-3 text-xs font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="h-10 rounded-lg bg-brass px-3 text-xs font-semibold text-night hover:bg-brass-bright disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 {printHistoryBusyId === run.id ? "Linking..." : "Link to order"}
                               </button>
@@ -3864,11 +3864,11 @@ export function POSWorkspace() {
         ) : null}
 
         {editingProduct ? (
-          <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Edit ${editingProduct.name}`}>
-            <form onSubmit={saveProductEdit} className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+          <div className="fixed inset-0 z-50 grid place-items-center bg-night/70 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Edit ${editingProduct.name}`}>
+            <form onSubmit={saveProductEdit} className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-surface p-5 shadow-xl sm:p-6">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Inventory</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-brass">Inventory</p>
                   <h2 className="mt-1 text-lg font-bold text-slate-950">Edit product</h2>
                 </div>
                 <button type="button" onClick={() => setEditingProduct(null)} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">Close</button>
@@ -3895,10 +3895,10 @@ export function POSWorkspace() {
                   <input required type="url" pattern="https://res\.cloudinary\.com/.+" value={productEditForm.image_url} onChange={(event) => setProductEditForm((form) => ({ ...form, image_url: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
                 </label>
               </div>
-              {productEditError ? <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{productEditError}</p> : null}
+              {productEditError ? <p role="alert" className="mt-4 rounded-lg bg-rose-500/10 p-3 text-sm text-rose-300">{productEditError}</p> : null}
               <div className="mt-5 flex justify-end gap-2">
                 <button type="button" onClick={() => setEditingProduct(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
-                <button type="submit" disabled={busyProductId === editingProduct.id} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
+                <button type="submit" disabled={busyProductId === editingProduct.id} className="h-10 rounded-lg bg-brass px-4 text-sm font-semibold text-night hover:bg-brass-bright disabled:opacity-50">
                   {busyProductId === editingProduct.id ? "Saving..." : "Save changes"}
                 </button>
               </div>
@@ -3907,11 +3907,11 @@ export function POSWorkspace() {
         ) : null}
 
         {editingOrder ? (
-          <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Edit ${editingOrder.orderCode}`}>
-            <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+          <div className="fixed inset-0 z-50 grid place-items-center bg-night/70 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Edit ${editingOrder.orderCode}`}>
+            <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-surface p-5 shadow-xl sm:p-6">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Edit order</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-brass">Edit order</p>
                   <h2 className="mt-1 font-mono text-lg font-bold text-slate-950">{editingOrder.orderCode}</h2>
                 </div>
                 <button type="button" onClick={() => setEditingOrder(null)} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">Close</button>
@@ -3931,7 +3931,7 @@ export function POSWorkspace() {
                 </label>
                 <label className="text-xs font-semibold text-slate-700">
                   Order Source
-                  <select value={orderEditForm.orderSource} onChange={(event) => setOrderEditForm((form) => ({ ...form, orderSource: event.target.value as OrderSource }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                  <select value={orderEditForm.orderSource} onChange={(event) => setOrderEditForm((form) => ({ ...form, orderSource: event.target.value as OrderSource }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-3 text-sm">
                     {[...ORDER_SOURCES, { value: "website" as const, label: "Website" }].map((source) => (
                       <option key={source.value} value={source.value}>{source.label}</option>
                     ))}
@@ -3957,10 +3957,10 @@ export function POSWorkspace() {
                   Payment status auto-updates: 0 = Not paid yet, partial = Half paid / deposit, full = Paid in full. If the customer pays later, enter the new total paid amount here and save. Actual cost is used by P&L/net profit.
                 </p>
               </div>
-              {orderEditError ? <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{orderEditError}</p> : null}
+              {orderEditError ? <p role="alert" className="mt-4 rounded-lg bg-rose-500/10 p-3 text-sm text-rose-300">{orderEditError}</p> : null}
               <div className="mt-5 flex justify-end gap-2">
                 <button type="button" onClick={() => setEditingOrder(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
-                <button type="button" disabled={orderEditBusy} onClick={() => void saveOrderEdit()} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
+                <button type="button" disabled={orderEditBusy} onClick={() => void saveOrderEdit()} className="h-10 rounded-lg bg-brass px-4 text-sm font-semibold text-night hover:bg-brass-bright disabled:opacity-50">
                   {orderEditBusy ? "Saving..." : "Save changes"}
                 </button>
               </div>
@@ -3969,11 +3969,11 @@ export function POSWorkspace() {
         ) : null}
 
         {paymentDraft ? (
-          <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Record payment for ${paymentDraft.orderCode}`}>
-            <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+          <div className="fixed inset-0 z-50 grid place-items-center bg-night/70 p-4 print:hidden" role="dialog" aria-modal="true" aria-label={`Record payment for ${paymentDraft.orderCode}`}>
+            <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-surface p-5 shadow-xl sm:p-6">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-600">Record Payment</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-400">Record Payment</p>
                   <h2 className="mt-1 font-mono text-lg font-bold text-slate-950">{paymentDraft.orderCode}</h2>
                   <p className="mt-1 text-xs text-slate-500">
                     Remaining balance: <span className="font-semibold text-slate-700">{formatMMK(paymentDraft.remaining)}</span>
@@ -4020,10 +4020,10 @@ export function POSWorkspace() {
                   Backdate the time if the customer paid earlier. The record keeps the exact time and note you enter here.
                 </p>
               </div>
-              {paymentError ? <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{paymentError}</p> : null}
+              {paymentError ? <p role="alert" className="mt-4 rounded-lg bg-rose-500/10 p-3 text-sm text-rose-300">{paymentError}</p> : null}
               <div className="mt-5 flex justify-end gap-2">
                 <button type="button" onClick={() => setPaymentDraft(null)} disabled={paymentBusy} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 disabled:opacity-50">Cancel</button>
-                <button type="button" disabled={paymentBusy} onClick={() => void submitOrderPayment()} className="h-10 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white disabled:opacity-50">
+                <button type="button" disabled={paymentBusy} onClick={() => void submitOrderPayment()} className="h-10 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
                   {paymentBusy ? "Saving..." : "Save payment"}
                 </button>
               </div>
@@ -4038,7 +4038,7 @@ export function POSWorkspace() {
               <span>Made for makers</span>
             </footer>
           </div>
-          <nav aria-label="POS views" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/98 px-0.5 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden print:hidden">
+          <nav aria-label="POS views" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-surface/95 px-0.5 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.35)] backdrop-blur lg:hidden print:hidden">
             {POS_VIEWS.map((view) => {
               const Icon = view.icon;
               const badge = view.id === "register"
@@ -4055,12 +4055,12 @@ export function POSWorkspace() {
                   onClick={() => switchPosView(view.id)}
                   aria-current={activeView === view.id ? "page" : undefined}
                   className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-semibold transition-colors ${
-                    activeView === view.id ? "bg-violet-50 text-violet-800" : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
+                    activeView === view.id ? "bg-brass/10 text-brass-strong" : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
                   }`}
                 >
                   <Icon size={18} />
                   <span className="truncate">{view.mobileLabel}</span>
-                  {badge > 0 ? <span className="absolute right-[18%] top-1 min-w-4 rounded-full bg-violet-600 px-1 text-[9px] leading-4 text-white">{badge > 9 ? "9+" : badge}</span> : null}
+                  {badge > 0 ? <span className="absolute right-[18%] top-1 min-w-4 rounded-full bg-brass px-1 text-[9px] leading-4 text-night">{badge > 9 ? "9+" : badge}</span> : null}
                 </button>
               );
             })}

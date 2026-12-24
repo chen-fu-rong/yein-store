@@ -271,7 +271,7 @@ export function ExpensesManager({
   }
 
   return (
-    <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <section className="space-y-5 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6">
       <div>
         <h3 className="text-sm font-semibold text-slate-900">Expenses &amp; Purchases</h3>
         <p className="mt-1 text-xs text-slate-500">Track operating costs and stock cash-out separately from per-print filament COGS.</p>
@@ -285,7 +285,7 @@ export function ExpensesManager({
             type="date"
             value={expenseDate}
             onChange={(event) => setExpenseDate(event.target.value)}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-normal"
+            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
           />
         </label>
         <label className="text-xs font-semibold text-slate-700">
@@ -296,7 +296,7 @@ export function ExpensesManager({
               const nextCategory = event.target.value;
               if (isExpenseCategory(nextCategory)) setCategory(nextCategory);
             }}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-normal"
+            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
           >
             {categories.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
@@ -311,7 +311,7 @@ export function ExpensesManager({
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="e.g. Packing boxes"
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-normal"
+            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
           />
         </label>
         <label className="text-xs font-semibold text-slate-700">
@@ -323,7 +323,7 @@ export function ExpensesManager({
             step="1"
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-normal"
+            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
           />
         </label>
         <label className="text-xs font-semibold text-slate-700 sm:col-span-1 lg:col-span-2">
@@ -332,7 +332,7 @@ export function ExpensesManager({
             maxLength={160}
             value={vendor}
             onChange={(event) => setVendor(event.target.value)}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-normal"
+            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
           />
         </label>
         <label className="text-xs font-semibold text-slate-700 sm:col-span-1 lg:col-span-2">
@@ -341,26 +341,26 @@ export function ExpensesManager({
             maxLength={500}
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm font-normal"
+            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
           />
         </label>
         <div className="flex flex-col justify-end gap-2 sm:col-span-2 lg:col-span-4 sm:flex-row sm:items-center sm:justify-between">
           {isFilamentStock ? (
-            <p className="text-xs text-amber-800">
+            <p className="text-xs text-amber-200">
               Tracked as cash-out only; filament cost is already deducted per print via Spoolman.
             </p>
           ) : <span />}
           <button
             type="submit"
             disabled={saving}
-            className="h-10 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
+            className="h-10 rounded-lg bg-brass px-4 text-xs font-semibold text-night hover:bg-brass-bright disabled:opacity-50"
           >
             {saving ? "Saving…" : "Add Expense"}
           </button>
         </div>
       </form>
 
-      {error ? <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">{error}</p> : null}
+      {error ? <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-300">{error}</p> : null}
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-[700px] text-left text-xs">
@@ -380,7 +380,7 @@ export function ExpensesManager({
                 <td className="whitespace-nowrap px-3 py-3 text-slate-500">{formatExpenseDate(expense.expense_date)}</td>
                 <td className="px-3 py-3">
                   <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${
-                    expense.category === "filament_stock" ? "bg-amber-50 text-amber-800" : "bg-violet-50 text-violet-800"
+                    expense.category === "filament_stock" ? "bg-amber-500/10 text-amber-200" : "bg-brass/10 text-brass-strong"
                   }`}>
                     {categories.find((option) => option.value === expense.category)?.label ?? expense.category}
                   </span>
@@ -402,7 +402,7 @@ export function ExpensesManager({
                       type="button"
                       disabled={busyId === expense.id}
                       onClick={() => void deleteExpense(expense)}
-                      className="rounded-md px-2 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                      className="rounded-md px-2 py-1 text-[10px] font-semibold text-rose-300 hover:bg-rose-500/10 disabled:opacity-50"
                     >
                       {busyId === expense.id ? "Deleting…" : "Delete"}
                     </button>
@@ -421,11 +421,11 @@ export function ExpensesManager({
       </div>
 
       {editingExpense ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${editingExpense.title}`}>
-          <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-night/70 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${editingExpense.title}`}>
+          <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-surface p-5 shadow-xl sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Edit expense</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-brass">Edit expense</p>
                 <h3 className="mt-1 text-lg font-bold text-slate-950">{editingExpense.title}</h3>
               </div>
               <button type="button" onClick={() => setEditingExpense(null)} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">Close</button>
@@ -440,7 +440,7 @@ export function ExpensesManager({
                 <select value={editingExpense.category} onChange={(event) => {
                   const categoryValue = event.target.value;
                   if (isExpenseCategory(categoryValue)) setEditingExpense((expense) => expense ? { ...expense, category: categoryValue } : expense);
-                }} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                }} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-3 text-sm">
                   {categories.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </label>
@@ -462,11 +462,11 @@ export function ExpensesManager({
               </label>
             </div>
             {editingExpense.category === "filament_stock" ? (
-              <p className="mt-3 text-xs text-amber-800">Tracked as cash-out only; filament cost is already deducted per print via Spoolman.</p>
+              <p className="mt-3 text-xs text-amber-200">Tracked as cash-out only; filament cost is already deducted per print via Spoolman.</p>
             ) : null}
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" onClick={() => setEditingExpense(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
-              <button type="button" disabled={busyId === editingExpense.id} onClick={() => void saveExpenseEdit()} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
+              <button type="button" disabled={busyId === editingExpense.id} onClick={() => void saveExpenseEdit()} className="h-10 rounded-lg bg-brass px-4 text-sm font-semibold text-night hover:bg-brass-bright disabled:opacity-50">
                 {busyId === editingExpense.id ? "Saving…" : "Save changes"}
               </button>
             </div>

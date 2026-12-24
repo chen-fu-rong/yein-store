@@ -5,16 +5,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090b] disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-white text-zinc-950 shadow-sm hover:bg-zinc-200",
-        destructive: "bg-red-600 text-white shadow-sm hover:bg-red-500",
-        outline: "border border-white/15 bg-white/5 text-white hover:bg-white/10 hover:border-white/25",
-        secondary: "bg-zinc-100 text-zinc-900 hover:bg-zinc-200",
-        ghost: "text-zinc-300 hover:bg-white/10 hover:text-white",
-        link: "text-white underline-offset-4 hover:underline",
+        default: "bg-ink text-paper shadow-sm hover:bg-ink/90",
+        destructive: "bg-rose-700 text-white shadow-sm hover:bg-rose-800",
+        outline: "border border-line-strong bg-surface text-ink hover:border-ink/30 hover:bg-surface-muted",
+        secondary: "bg-surface-muted text-ink hover:bg-line",
+        ghost: "text-ink-soft hover:bg-surface-muted hover:text-ink",
+        link: "text-brass-strong underline-offset-4 hover:underline",
       },
       size: {
         default: "h-11 px-5 py-2",

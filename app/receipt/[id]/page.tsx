@@ -160,8 +160,8 @@ export default async function ReceiptPage({
   const supabase = await createClient();
   if (!supabase) {
     return (
-      <main className="min-h-screen bg-[#09090b] px-4 py-12 text-white">
-        <p role="alert" className="mx-auto max-w-2xl rounded-xl border border-amber-500/25 bg-amber-500/10 p-5 text-amber-300">
+      <main className="min-h-screen bg-paper px-4 py-12 text-ink">
+        <p role="alert" className="mx-auto max-w-2xl rounded-xl border border-brass/30 bg-brass-soft p-5 text-brass-strong">
           The receipt service is currently unavailable. Please try again later.
         </p>
       </main>
@@ -175,8 +175,8 @@ export default async function ReceiptPage({
   if (error) {
     console.error("Unable to load receipt:", error.message);
     return (
-      <main className="min-h-screen bg-[#09090b] px-4 py-12 text-white">
-        <p role="alert" className="mx-auto max-w-2xl rounded-xl border border-amber-500/25 bg-amber-500/10 p-5 text-amber-300">
+      <main className="min-h-screen bg-paper px-4 py-12 text-ink">
+        <p role="alert" className="mx-auto max-w-2xl rounded-xl border border-brass/30 bg-brass-soft p-5 text-brass-strong">
           The receipt could not be loaded. Please try again later.
         </p>
       </main>
@@ -219,7 +219,7 @@ export default async function ReceiptPage({
       : "RECEIPT";
 
   return (
-    <main className="min-h-screen bg-[#09090b] px-4 py-8 text-white sm:py-12 print:min-h-0 print:bg-white print:p-0">
+    <main className="min-h-screen bg-paper px-4 py-8 text-ink sm:py-12 print:min-h-0 print:bg-white print:p-0">
       <div className="mx-auto max-w-4xl">
         <StudioVoucher
           documentType={voucherDocumentType}
@@ -241,25 +241,25 @@ export default async function ReceiptPage({
           paymentStatus={order.payment_status}
         />
         {order.payments && order.payments.length > 0 ? (
-          <section className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5 print:mt-4 print:rounded-xl print:border-slate-200 print:bg-white print:p-4 print:text-slate-900">
-            <h2 className="text-sm font-semibold text-white print:text-slate-900">Payment history</h2>
-            <ul className="mt-3 divide-y divide-white/10 print:divide-slate-200">
+          <section className="mt-6 rounded-2xl border border-line bg-surface p-5 print:mt-4 print:rounded-xl print:border-slate-200 print:bg-white print:p-4">
+            <h2 className="text-sm font-semibold text-ink print:text-slate-900">Payment history</h2>
+            <ul className="mt-3 divide-y divide-line print:divide-slate-200">
               {order.payments.map((payment) => (
                 <li key={payment.id} className="flex items-start justify-between gap-3 py-2 text-sm">
                   <span className="min-w-0">
-                    <span className="block font-medium text-white print:text-slate-900">
+                    <span className="block font-medium text-ink print:text-slate-900">
                       {payment.payment_type}
                     </span>
-                    <span className="block text-xs text-zinc-400 print:text-slate-500">
+                    <span className="block text-xs text-ink-soft print:text-slate-500">
                       {formatYangonDateTime(payment.recorded_at)}
                     </span>
                     {payment.note ? (
-                      <span className="block truncate text-xs text-zinc-400 print:text-slate-500">
+                      <span className="block truncate text-xs text-ink-soft print:text-slate-500">
                         {payment.note}
                       </span>
                     ) : null}
                   </span>
-                  <span className="whitespace-nowrap font-semibold tabular-nums text-white print:text-slate-900">
+                  <span className="whitespace-nowrap font-semibold tabular-nums text-ink print:text-slate-900">
                     {formatMMK(payment.amount)}
                   </span>
                 </li>

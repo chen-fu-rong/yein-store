@@ -100,77 +100,77 @@ export function StudioVoucher({
         : 0;
   const statusStyles = isQuotation
     ? isRejected
-      ? "bg-rose-500/15 text-rose-300 ring-rose-500/25 print:bg-rose-50 print:text-rose-800 print:ring-rose-200"
+      ? "bg-rose-500/10 text-rose-300 ring-rose-500/30 print:bg-rose-50 print:text-rose-700 print:ring-rose-200"
       : isFullyPaid
-        ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/25 print:bg-emerald-50 print:text-emerald-800 print:ring-emerald-200"
+        ? "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30 print:bg-emerald-50 print:text-emerald-700 print:ring-emerald-200"
         : paidAmount > 0 || hasDepositRequest
-          ? "bg-amber-500/15 text-amber-300 ring-amber-500/25 print:bg-amber-50 print:text-amber-800 print:ring-amber-200"
-          : "bg-indigo-500/15 text-indigo-300 ring-indigo-500/25 print:bg-indigo-50 print:text-indigo-800 print:ring-indigo-200"
+          ? "bg-amber-500/10 text-amber-200 ring-amber-500/30 print:bg-amber-50 print:text-amber-800 print:ring-amber-200"
+          : "bg-brass-soft text-brass-strong ring-brass/25"
     : isRejected
-      ? "bg-rose-500/15 text-rose-300 ring-rose-500/25 print:bg-rose-50 print:text-rose-800 print:ring-rose-200"
+      ? "bg-rose-500/10 text-rose-300 ring-rose-500/30 print:bg-rose-50 print:text-rose-700 print:ring-rose-200"
       : statusLabel === "PAID IN FULL"
-        ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/25 print:bg-emerald-50 print:text-emerald-800 print:ring-emerald-200"
+        ? "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30 print:bg-emerald-50 print:text-emerald-700 print:ring-emerald-200"
         : statusLabel === "DEPOSIT PAID"
-          ? "bg-amber-500/15 text-amber-300 ring-amber-500/25 print:bg-amber-50 print:text-amber-800 print:ring-amber-200"
-          : "bg-white/5 text-zinc-300 ring-white/10 print:bg-slate-100 print:text-slate-700 print:ring-slate-200";
+          ? "bg-amber-500/10 text-amber-200 ring-amber-500/30 print:bg-amber-50 print:text-amber-800 print:ring-amber-200"
+          : "bg-surface-muted text-ink-soft ring-line-strong";
 
   return (
-    <article className="studio-voucher mx-auto w-full max-w-4xl rounded-2xl border border-white/10 bg-[#111114] p-6 text-zinc-100 sm:p-8 print:max-w-none print:rounded-none print:border-0 print:bg-white print:p-0 print:text-slate-900 print:shadow-none">
-      <header className="flex items-start justify-between gap-5 border-b-2 border-white/20 pb-5 print:border-slate-900">
+    <article className="studio-voucher mx-auto w-full max-w-4xl rounded-2xl border border-line bg-surface p-6 text-ink shadow-[0_24px_60px_-42px_rgba(27,23,20,0.45)] sm:p-8 print:max-w-none print:rounded-none print:border-0 print:bg-white print:p-0 print:shadow-none">
+      <header className="flex items-start justify-between gap-5 border-b-2 border-ink pb-5">
         <div className="flex min-w-0 items-center gap-3">
           <BrandLogo className="size-12 shrink-0 rounded-xl print:size-11" />
           <div className="min-w-0">
-            <h1 className="text-2xl font-black tracking-tight text-white print:text-slate-950">YEIN STUDIO</h1>
-            <p className="mt-0.5 text-xs font-medium text-zinc-300 print:text-slate-600">
+            <h1 className="text-2xl font-black tracking-tight text-ink">YEIN STUDIO</h1>
+            <p className="mt-0.5 text-xs font-medium text-ink-soft">
               3D Printing &amp; Custom Fabrication
             </p>
-            <p className="mt-1 text-[10px] text-zinc-500 print:text-slate-500">
+            <p className="mt-1 text-[10px] text-ink-soft">
               yein.store · 09-5104519 · @applingg
             </p>
           </div>
         </div>
         <div className="shrink-0 text-right">
-          <p className={`text-xl font-black tracking-wide ${isQuotation ? "text-indigo-300 print:text-indigo-800" : "text-white print:text-slate-950"}`}>
+          <p className={`text-xl font-black tracking-wide ${isQuotation ? "text-brass-strong" : "text-ink"}`}>
             {documentType}
           </p>
-          <p className="mt-1 text-xs font-semibold text-zinc-200 print:text-slate-700">{documentNumber}</p>
-          <p className="mt-0.5 text-[10px] text-zinc-500 print:text-slate-500">{date} MMT</p>
+          <p className="mt-1 text-xs font-semibold text-ink-soft">{documentNumber}</p>
+          <p className="mt-0.5 text-[10px] text-ink-soft">{date} MMT</p>
           <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[9px] font-bold tracking-wide ring-1 ring-inset ${statusStyles}`}>
             {statusLabel}
           </span>
         </div>
       </header>
 
-      <section className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-[#18181b] p-4 print:border-slate-200 print:bg-slate-50">
+      <section className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-line bg-paper p-4">
         <div className="min-w-0">
-          <h2 className="text-[10px] font-bold tracking-[0.16em] text-zinc-500 print:text-slate-500">BILL TO</h2>
-          <p className="mt-1.5 truncate text-sm font-bold text-white print:text-slate-900">{customerName || "Walk-in customer"}</p>
-          {customerPhone ? <p className="mt-0.5 text-xs text-zinc-300 print:text-slate-700">{customerPhone}</p> : null}
+          <h2 className="text-[10px] font-bold tracking-[0.16em] text-ink-soft">BILL TO</h2>
+          <p className="mt-1.5 truncate text-sm font-bold text-ink">{customerName || "Walk-in customer"}</p>
+          {customerPhone ? <p className="mt-0.5 text-xs text-ink-soft">{customerPhone}</p> : null}
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[9px] font-semibold text-violet-300 ring-1 ring-inset ring-violet-500/25 print:bg-white print:text-violet-800 print:ring-violet-200">
+            <span className="rounded-full bg-brass-soft px-2 py-0.5 text-[9px] font-semibold text-brass-strong ring-1 ring-inset ring-brass/25">
               {orderSource}
             </span>
-            {customerHandle ? <span className="truncate text-[10px] text-zinc-400 print:text-slate-600">{customerHandle}</span> : null}
+            {customerHandle ? <span className="truncate text-[10px] text-ink-soft">{customerHandle}</span> : null}
           </div>
           {customerAddress ? (
-            <p className="mt-2 whitespace-pre-wrap text-[10px] leading-4 text-zinc-400 print:text-slate-600">
-              <span className="font-semibold text-zinc-300 print:text-slate-700">Delivery / Notes: </span>
+            <p className="mt-2 whitespace-pre-wrap text-[10px] leading-4 text-ink-soft">
+              <span className="font-semibold text-ink">Delivery / Notes: </span>
               {customerAddress}
             </p>
           ) : null}
         </div>
-        <div className="min-w-0 border-l border-white/10 pl-4 print:border-slate-200">
-          <h2 className="text-[10px] font-bold tracking-[0.16em] text-zinc-500 print:text-slate-500">PAYMENT DETAILS</h2>
+        <div className="min-w-0 border-l border-line pl-4">
+          <h2 className="text-[10px] font-bold tracking-[0.16em] text-ink-soft">PAYMENT DETAILS</h2>
           {isQuotation || balanceDue > 0 ? (
-            <div className="mt-2 rounded-lg border border-white/10 bg-[#111114] p-2.5 print:border-slate-200 print:bg-white">
-              <p className="text-[10px] font-semibold text-zinc-500 print:text-slate-500">KBZPay / WavePay</p>
-              <p className="mt-0.5 text-sm font-extrabold tabular-nums text-white print:text-slate-950">095104519</p>
-              <p className="text-[10px] text-zinc-500 print:text-slate-500">Account name: Yein Store</p>
+            <div className="mt-2 rounded-lg border border-line bg-surface p-2.5">
+              <p className="text-[10px] font-semibold text-ink-soft">KBZPay / WavePay</p>
+              <p className="mt-0.5 text-sm font-extrabold tabular-nums text-ink">095104519</p>
+              <p className="text-[10px] text-ink-soft">Account name: Yein Store</p>
             </div>
           ) : (
             <div className="mt-2 space-y-1.5 text-xs">
-              <p className="font-semibold text-emerald-300 print:text-emerald-800">{statusLabel}</p>
-              <p className="text-zinc-400 print:text-slate-600">Channel: {orderSource}</p>
+              <p className="font-semibold text-emerald-400 print:text-emerald-700">{statusLabel}</p>
+              <p className="text-ink-soft">Channel: {orderSource}</p>
             </div>
           )}
         </div>
@@ -186,7 +186,7 @@ export function StudioVoucher({
             <col className="w-[20%]" />
           </colgroup>
           <thead>
-            <tr className="bg-[#18181b] text-white print:bg-slate-900">
+            <tr className="bg-ink text-paper">
               <th className="rounded-l-md px-2 py-2 text-left font-semibold">#</th>
               <th className="px-2 py-2 text-left font-semibold">Item Description</th>
               <th className="px-2 py-2 text-right font-semibold">Qty</th>
@@ -196,17 +196,17 @@ export function StudioVoucher({
           </thead>
           <tbody>
             {items.map((item, index) => (
-              <tr key={`${item.name}-${index}`} className="break-inside-avoid border-b border-white/10 print:border-slate-200">
-                <td className="px-2 py-2.5 align-top tabular-nums text-zinc-500 print:text-slate-500">{index + 1}</td>
+              <tr key={`${item.name}-${index}`} className="break-inside-avoid border-b border-line">
+                <td className="px-2 py-2.5 align-top tabular-nums text-ink-soft">{index + 1}</td>
                 <td className="px-2 py-2.5">
-                  <p className="break-words font-semibold text-white print:text-slate-900">{item.name}</p>
-                  <span className="mt-0.5 inline-flex rounded-full bg-white/5 px-1.5 py-0.5 text-[9px] font-medium text-zinc-400 print:bg-slate-100 print:text-slate-600">
+                  <p className="break-words font-semibold text-ink">{item.name}</p>
+                  <span className="mt-0.5 inline-flex rounded-full bg-paper px-1.5 py-0.5 text-[9px] font-medium text-ink-soft">
                     {item.category}
                   </span>
                 </td>
-                <td className="px-2 py-2.5 text-right tabular-nums text-zinc-300 print:text-slate-700">{item.quantity}</td>
-                <td className="px-2 py-2.5 text-right tabular-nums text-zinc-300 print:text-slate-700">{formatMMK(item.unitPrice)}</td>
-                <td className="px-2 py-2.5 text-right font-semibold tabular-nums text-white print:text-slate-900">
+                <td className="px-2 py-2.5 text-right tabular-nums text-ink-soft">{item.quantity}</td>
+                <td className="px-2 py-2.5 text-right tabular-nums text-ink-soft">{formatMMK(item.unitPrice)}</td>
+                <td className="px-2 py-2.5 text-right font-semibold tabular-nums text-ink">
                   {formatMMK(item.unitPrice * item.quantity)}
                 </td>
               </tr>
@@ -216,44 +216,44 @@ export function StudioVoucher({
       </section>
 
       <section className="ml-auto mt-4 w-full max-w-xs space-y-1.5 text-xs">
-        <div className="flex justify-between gap-4 text-zinc-400 print:text-slate-600">
+        <div className="flex justify-between gap-4 text-ink-soft">
           <span>Subtotal</span>
           <span className="tabular-nums">{formatMMK(subtotal)}</span>
         </div>
         {shippingFee > 0 ? (
-          <div className="flex justify-between gap-4 text-zinc-400 print:text-slate-600">
+          <div className="flex justify-between gap-4 text-ink-soft">
             <span>Delivery</span>
             <span className="tabular-nums">{formatMMK(shippingFee)}</span>
           </div>
         ) : null}
         {discount > 0 ? (
-          <div className="flex justify-between gap-4 text-zinc-400 print:text-slate-600">
+          <div className="flex justify-between gap-4 text-ink-soft">
             <span>Discount</span>
             <span className="tabular-nums">-{formatMMK(discount)}</span>
           </div>
         ) : null}
-        <div className="flex justify-between gap-4 border-t border-white/15 pt-2 text-lg font-extrabold text-white print:border-slate-300 print:text-slate-950">
+        <div className="flex justify-between gap-4 border-t border-ink/20 pt-2 text-lg font-extrabold text-ink">
           <span>NET TOTAL</span>
           <span className="whitespace-nowrap tabular-nums">{formatMMK(total)}</span>
         </div>
         {isQuotation ? (
           <>
-            <div className={`flex justify-between gap-4 pt-1 ${isFullyPaid ? "text-emerald-300 print:text-emerald-700" : "text-zinc-400 print:text-slate-600"}`}>
+            <div className={`flex justify-between gap-4 pt-1 ${isFullyPaid ? "text-emerald-400 print:text-emerald-700" : "text-ink-soft"}`}>
               <span>{primaryLabel}</span>
               <span className="tabular-nums">{formatMMK(primaryAmount)}</span>
             </div>
-            <div className={`flex justify-between gap-4 ${balanceAfterRequest > 0 ? "font-bold text-amber-300 print:text-amber-700" : "font-medium text-zinc-400 print:text-slate-600"}`}>
+            <div className={`flex justify-between gap-4 ${balanceAfterRequest > 0 ? "font-bold text-amber-400 print:text-amber-700" : "font-medium text-ink-soft"}`}>
               <span>{paidAmount > 0 || isFullyPaid ? "Balance Due" : hasDepositRequest ? "Balance after deposit" : "Balance Due"}</span>
               <span className="tabular-nums">{formatMMK(balanceAfterRequest)}</span>
             </div>
           </>
         ) : (
           <>
-            <div className="flex justify-between gap-4 pt-1 text-emerald-300 print:text-emerald-700">
+            <div className="flex justify-between gap-4 pt-1 text-emerald-400 print:text-emerald-700">
               <span>Paid</span>
               <span className="tabular-nums">{formatMMK(paidAmount)}</span>
             </div>
-            <div className={`flex justify-between gap-4 ${balanceDue > 0 ? "font-bold text-amber-300 print:text-amber-700" : "font-medium text-zinc-400 print:text-slate-600"}`}>
+            <div className={`flex justify-between gap-4 ${balanceDue > 0 ? "font-bold text-amber-400 print:text-amber-700" : "font-medium text-ink-soft"}`}>
               <span>Balance Due</span>
               <span className="tabular-nums">{formatMMK(balanceDue)}</span>
             </div>
@@ -261,7 +261,7 @@ export function StudioVoucher({
         )}
       </section>
 
-      <footer className="mt-6 border-t border-dashed border-white/15 pt-3 text-center text-[10px] leading-4 text-zinc-500 print:border-slate-300 print:text-slate-500">
+      <footer className="mt-6 border-t border-dashed border-line-strong pt-3 text-center text-[10px] leading-4 text-ink-soft">
         {isQuotation
           ? "Quotation valid for 7 days. The requested deposit shown above confirms custom 3D print production."
           : "Thank you for choosing YEIN STUDIO. Please retain this voucher for pickup or delivery verification."}

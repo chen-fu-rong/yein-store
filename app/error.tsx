@@ -15,26 +15,28 @@ export default function Error({
   }, [error]);
 
   return (
-    <main className="min-h-[70vh] px-4 py-16 sm:px-6">
-      <div className="mx-auto max-w-2xl rounded-3xl border border-white/10 bg-[#111114] p-8 text-center sm:p-12">
-        <p className="text-xs font-semibold tracking-[0.2em] text-amber-400">SOMETHING WENT WRONG</p>
-        <h1 className="mt-3 text-3xl font-bold tracking-[-0.03em] text-white sm:text-4xl">
+    <main className="grid min-h-[70vh] place-items-center bg-paper px-4 py-16 text-ink sm:px-6">
+      <div className="mx-auto w-full max-w-2xl rounded-3xl border border-line bg-surface p-8 text-center shadow-[0_24px_60px_-45px_rgba(27,23,20,0.45)] sm:p-12">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass-strong">
+          Something went wrong
+        </p>
+        <h1 className="mt-3 text-3xl font-bold tracking-[-0.035em] text-ink sm:text-4xl">
           We couldn&apos;t load this page
         </h1>
-        <p className="mt-4 text-sm leading-6 text-zinc-400 sm:text-base">
+        <p className="mt-4 text-sm leading-6 text-ink-soft sm:text-base">
           Please try again. If the problem continues, contact Yein Studio and we&apos;ll help you.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <button
             type="button"
             onClick={reset}
-            className="inline-flex min-h-11 items-center rounded-full bg-white px-5 text-sm font-semibold text-zinc-950 transition hover:bg-zinc-200"
+            className="inline-flex min-h-11 items-center rounded-full bg-ink px-5 text-sm font-semibold text-paper transition hover:bg-ink/90"
           >
             Try Again
           </button>
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center rounded-full border border-white/15 bg-white/5 px-5 text-sm font-semibold text-white transition hover:bg-white/10"
+            className="inline-flex min-h-11 items-center rounded-full border border-line-strong bg-surface px-5 text-sm font-semibold text-ink transition hover:bg-surface-muted"
           >
             Go Home
           </Link>

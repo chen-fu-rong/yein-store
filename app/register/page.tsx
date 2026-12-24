@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { BrandLogo } from "@/components/brand-logo";
 import { supabase } from "@/lib/supabase/client";
 
 export default function RegisterPage() {
@@ -83,35 +84,47 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="min-h-screen px-4 py-10 sm:px-6 sm:py-16">
-      <div className="mx-auto grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-white/10 bg-[#111114] lg:grid-cols-[1.05fr_0.95fr]">
-        <div className="relative hidden border-r border-white/10 bg-[radial-gradient(circle_at_top_left,rgba(251,191,36,0.18),transparent_35%),linear-gradient(180deg,#18181b_0%,#111114_100%)] p-10 lg:flex lg:flex-col lg:justify-between">
+    <main className="min-h-screen bg-paper px-4 py-10 text-ink sm:px-6 sm:py-16">
+      <div className="mx-auto grid w-full max-w-5xl overflow-hidden rounded-3xl border border-line bg-surface shadow-[0_28px_70px_-45px_rgba(27,23,20,0.5)] lg:grid-cols-[1.05fr_0.95fr]">
+        <div className="dark-surface studio-grid-dark relative hidden border-r border-line bg-night p-10 text-cream lg:flex lg:flex-col lg:justify-between">
           <div>
-            <p className="text-xs font-semibold tracking-[0.2em] text-amber-400">YEIN STUDIO</p>
-            <h2 className="mt-4 max-w-sm text-4xl font-bold tracking-[-0.04em] text-white">Create your account.</h2>
-            <p className="mt-4 max-w-sm text-sm leading-6 text-zinc-400">
+            <div className="flex items-center gap-3">
+              <BrandLogo className="size-10 rounded-xl ring-1 ring-cream/15" />
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass-bright">
+                Yein Studio
+              </p>
+            </div>
+            <h2 className="mt-6 max-w-sm text-4xl font-bold tracking-[-0.04em] text-cream">
+              Create your account.
+            </h2>
+            <p className="mt-4 max-w-sm text-sm leading-6 text-cream/70">
               Save your details once and make future orders faster and easier.
             </p>
           </div>
-          <div className="space-y-3 text-sm text-zinc-300">
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-              <p className="font-medium text-white">Ready-made & custom</p>
-              <p className="mt-1 text-zinc-400">Shop ready pieces or request a custom quote.</p>
+          <div className="space-y-3 text-sm text-cream/80">
+            <div className="rounded-2xl border border-cream/15 bg-cream/[0.05] p-4">
+              <p className="font-medium text-cream">Ready-made &amp; custom</p>
+              <p className="mt-1 text-cream/65">Shop ready pieces or request a custom quote.</p>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-              <p className="font-medium text-white">Simple checkout</p>
-              <p className="mt-1 text-zinc-400">Your details can be auto-filled next time.</p>
+            <div className="rounded-2xl border border-cream/15 bg-cream/[0.05] p-4">
+              <p className="font-medium text-cream">Simple checkout</p>
+              <p className="mt-1 text-cream/65">Your details can be auto-filled next time.</p>
             </div>
           </div>
         </div>
 
         <div className="p-6 sm:p-10">
-          <Link href="/" className="inline-flex text-sm font-medium text-zinc-400 transition hover:text-white">
+          <Link
+            href="/"
+            className="inline-flex min-h-11 items-center text-sm font-medium text-ink-soft transition hover:text-ink"
+          >
             ← Back to home
           </Link>
-          <p className="mt-8 text-xs font-semibold tracking-[0.2em] text-amber-400">ACCOUNT</p>
-          <h1 className="mt-3 text-4xl font-bold tracking-[-0.03em] text-white">Create account</h1>
-          <p className="mt-2 text-sm leading-6 text-zinc-400">
+          <p className="mt-7 text-[11px] font-semibold uppercase tracking-[0.22em] text-brass-strong">
+            Account
+          </p>
+          <h1 className="mt-3 text-4xl font-bold tracking-[-0.04em] text-ink">Create account</h1>
+          <p className="mt-2 text-sm leading-6 text-ink-soft">
             Join Yein Studio for a smoother checkout and order experience.
           </p>
 
@@ -122,7 +135,7 @@ export default function RegisterPage() {
               void handleRegister();
             }}
           >
-            <label className="block text-sm font-medium text-zinc-300">
+            <label className="block text-sm font-medium text-ink">
               Full name
               <input
                 type="text"
@@ -130,41 +143,45 @@ export default function RegisterPage() {
                 maxLength={120}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="mt-2 block h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-white shadow-sm outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
+                className="mt-2 block h-12 w-full rounded-xl border border-line-strong bg-paper px-4 text-ink shadow-sm outline-none transition placeholder:text-ink-soft/80 focus:border-brass focus:ring-2 focus:ring-brass/20"
                 placeholder="Your name"
                 autoComplete="name"
               />
             </label>
 
-            <label className="block text-sm font-medium text-zinc-300">
+            <label className="block text-sm font-medium text-ink">
               Email
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="mt-2 block h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-white shadow-sm outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
+                className="mt-2 block h-12 w-full rounded-xl border border-line-strong bg-paper px-4 text-ink shadow-sm outline-none transition placeholder:text-ink-soft/80 focus:border-brass focus:ring-2 focus:ring-brass/20"
                 placeholder="you@example.com"
                 autoComplete="email"
               />
             </label>
 
-            <label className="block text-sm font-medium text-zinc-300">
+            <label className="block text-sm font-medium text-ink">
               Password
               <input
                 type="password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-2 block h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-white shadow-sm outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
+                className="mt-2 block h-12 w-full rounded-xl border border-line-strong bg-paper px-4 text-ink shadow-sm outline-none transition placeholder:text-ink-soft/80 focus:border-brass focus:ring-2 focus:ring-brass/20"
                 placeholder="Create a password"
                 minLength={6}
                 autoComplete="new-password"
               />
-              <p className="mt-2 text-xs text-zinc-500">At least 6 characters.</p>
+              <p className="mt-2 text-xs text-ink-soft">At least 6 characters.</p>
             </label>
 
-            {error ? <p role="alert" className="rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{error}</p> : null}
+            {error ? (
+              <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+                {error}
+              </p>
+            ) : null}
 
             <Button
               type="submit"
@@ -176,10 +193,10 @@ export default function RegisterPage() {
 
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-white/10"></div>
+                <div className="w-full border-t border-line"></div>
               </div>
               <div className="relative flex justify-center text-sm">
-                <span className="bg-[#111114] px-3 text-zinc-500">Or continue with</span>
+                <span className="bg-surface px-3 text-ink-soft">Or continue with</span>
               </div>
             </div>
 
@@ -188,7 +205,7 @@ export default function RegisterPage() {
               onClick={handleGoogleSignup}
               disabled={loading}
               variant="outline"
-              className="w-full border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
+              className="w-full"
             >
               <svg className="mr-2 h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
@@ -200,9 +217,9 @@ export default function RegisterPage() {
             </Button>
           </form>
 
-          <p className="mt-8 text-center text-sm text-zinc-400">
+          <p className="mt-8 text-center text-sm text-ink-soft">
             Already have an account?{" "}
-            <Link href="/login" className="font-medium text-white hover:underline">
+            <Link href="/login" className="font-semibold text-ink underline-offset-2 hover:underline">
               Sign in
             </Link>
           </p>

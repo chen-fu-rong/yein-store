@@ -244,7 +244,7 @@ function KpiCard({
   color?: string;
 }) {
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <article className="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
       <p className={`mt-3 text-2xl font-bold tracking-tight ${color}`}>{value}</p>
       <p className="mt-2 text-xs text-slate-500">{detail}</p>
@@ -439,7 +439,7 @@ export function PnlDashboard() {
           <p className="mt-1 text-sm text-slate-500">Revenue, collections, production costs, and failed print waste.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm" aria-label="Report period">
+          <div className="flex rounded-xl border border-slate-200 bg-surface p-1 shadow-sm" aria-label="Report period">
             {periodOptions.map((option) => (
               <button
                 key={option.label}
@@ -447,7 +447,7 @@ export function PnlDashboard() {
                 aria-pressed={period === option.value}
                 onClick={() => setPeriod(option.value)}
                 className={`rounded-lg px-3 py-2 text-xs font-semibold ${
-                  period === option.value ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                  period === option.value ? "bg-cream text-night" : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
                 {option.label}
@@ -463,13 +463,13 @@ export function PnlDashboard() {
               type="month"
               value={month}
               onChange={(event) => setMonth(event.target.value || getCurrentYangonMonth())}
-              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm"
+              className="h-10 rounded-xl border border-slate-200 bg-surface px-3 text-xs font-semibold text-slate-700 shadow-sm"
             />
           ) : null}
           <a
             href={`/api/admin/reports/excel?${exportParams.toString()}`}
             download
-            className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+            className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-surface px-3 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
           >
             Export Excel (.xlsx)
           </a>
@@ -477,28 +477,28 @@ export function PnlDashboard() {
             type="button"
             onClick={() => void syncGoogleSheets()}
             disabled={sheetsBusy}
-            className="inline-flex h-10 items-center rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white shadow-sm hover:bg-slate-700 disabled:cursor-wait disabled:opacity-60"
+            className="inline-flex h-10 items-center rounded-xl bg-brass px-3 text-xs font-semibold text-night shadow-sm hover:bg-brass-bright disabled:cursor-wait disabled:opacity-60"
           >
             {sheetsBusy ? "Syncing…" : "Sync Google Sheets"}
           </button>
         </div>
       </div>
 
-      {error ? <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p> : null}
+      {error ? <p role="alert" className="rounded-xl bg-rose-500/10 p-4 text-sm text-rose-300">{error}</p> : null}
       {sheetsNotice ? (
         <p
           role={sheetsNotice.startsWith("Synced ") ? "status" : "alert"}
           className={`rounded-xl border px-4 py-3 text-sm ${
             sheetsNotice.startsWith("Synced ")
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-rose-200 bg-rose-50 text-rose-700"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+              : "border-rose-500/30 bg-rose-500/10 text-rose-300"
           }`}
         >
           {sheetsNotice}
         </p>
       ) : null}
       {loading && !summary ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading financial summary…</p>
+        <p className="rounded-xl border border-slate-200 bg-surface p-8 text-center text-sm text-slate-500">Loading financial summary…</p>
       ) : summary ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
@@ -511,36 +511,36 @@ export function PnlDashboard() {
               label="Production Cost (COGS)"
               value={formatMMK(productionCost)}
               detail={`Filament ${formatMMK(summary.total_filament_cost)} · Power/wear ${formatMMK(summary.total_power_wear_cost)} · Extra ${formatMMK(summary.total_extra_cost)} · Waste ${formatMMK(summary.total_failed_waste)}`}
-              color="text-amber-800"
+              color="text-amber-200"
             />
             <KpiCard
               label="Operating Expenses"
               value={formatMMK(summary.total_operating_expenses)}
               detail={`Collected ${formatMMK(summary.total_collected)} · Outstanding ${formatMMK(summary.total_outstanding)}`}
-              color="text-orange-700"
+              color="text-orange-300"
             />
             <KpiCard
               label="Gross Profit"
               value={formatMMK(summary.gross_profit)}
               detail="Revenue less production costs (COGS)"
-              color={summary.gross_profit >= 0 ? "text-emerald-700" : "text-rose-700"}
+              color={summary.gross_profit >= 0 ? "text-emerald-300" : "text-rose-300"}
             />
             <KpiCard
               label="True Net Profit"
               value={formatMMK(summary.net_profit)}
               detail={`${profitMargin.toFixed(1)}% margin after operating expenses`}
-              color={summary.net_profit >= 0 ? "text-emerald-700" : "text-rose-700"}
+              color={summary.net_profit >= 0 ? "text-emerald-300" : "text-rose-300"}
             />
           </div>
 
           {summary.total_stock_purchases > 0 ? (
-            <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
               Stock Purchases (Cash-Out): <strong>{formatMMK(summary.total_stock_purchases)}</strong>
               <span className="ml-1">· excluded from P&amp;L because filament is expensed per print via Spoolman.</span>
             </p>
           ) : null}
 
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
             <div className="border-b border-slate-100 px-5 py-4">
               <h3 className="text-sm font-semibold text-slate-900">Operating Expenses by Category</h3>
             </div>
@@ -560,7 +560,7 @@ export function PnlDashboard() {
 
           <ExpensesManager period={period} month={month} onRefreshSummary={loadSummary} />
 
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
             <div className="border-b border-slate-100 px-5 py-4">
               <h3 className="text-sm font-semibold text-slate-900">Sales by Channel</h3>
             </div>
@@ -583,7 +583,7 @@ export function PnlDashboard() {
                         <td className="px-5 py-3 font-medium text-slate-800">{channel.label}</td>
                         <td className="px-5 py-3 text-right text-slate-600">{row?.order_count ?? 0}</td>
                         <td className="whitespace-nowrap px-5 py-3 text-right">{formatMMK(row?.revenue ?? 0)}</td>
-                        <td className={`whitespace-nowrap px-5 py-3 text-right font-semibold ${profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                        <td className={`whitespace-nowrap px-5 py-3 text-right font-semibold ${profit >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
                           {formatMMK(profit)}
                         </td>
                       </tr>
@@ -594,7 +594,7 @@ export function PnlDashboard() {
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
             <div className="border-b border-slate-100 px-5 py-4">
               <h3 className="text-sm font-semibold text-slate-900">Recent orders</h3>
             </div>
@@ -615,19 +615,19 @@ export function PnlDashboard() {
                   <tbody className="divide-y divide-slate-100">
                     {summary.recent_orders.map((order) => (
                       <tr key={order.order_code}>
-                        <td className="px-5 py-3 font-mono text-xs font-semibold text-violet-700">
+                        <td className="px-5 py-3 font-mono text-xs font-semibold text-brass">
                           {order.order_code}
                           {order.document_type === "quotation" ? (
-                            <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 font-sans text-[10px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
+                            <span className="ml-2 rounded-full bg-indigo-500/10 px-2 py-0.5 font-sans text-[10px] font-semibold text-indigo-300 ring-1 ring-inset ring-indigo-500/30">
                               Quotation
                             </span>
                           ) : null}
                         </td>
                         <td className="px-5 py-3 text-slate-700">{order.customer_name || "Walk-in customer"}</td>
                         <td className="whitespace-nowrap px-5 py-3 text-right">{formatMMK(order.total)}</td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right text-amber-700">{formatMMK(order.balance_due)}</td>
+                        <td className="whitespace-nowrap px-5 py-3 text-right text-amber-300">{formatMMK(order.balance_due)}</td>
                         <td className="whitespace-nowrap px-5 py-3 text-right text-slate-600">{formatMMK(order.actual_cost)}</td>
-                        <td className={`whitespace-nowrap px-5 py-3 text-right font-semibold ${order.net_profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                        <td className={`whitespace-nowrap px-5 py-3 text-right font-semibold ${order.net_profit >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
                           {formatMMK(order.net_profit)}
                         </td>
                         <td className="px-5 py-3">
@@ -635,7 +635,7 @@ export function PnlDashboard() {
                             <button type="button" onClick={() => openOrderEdit(order)} aria-label={`Edit ${order.order_code}`} className="rounded-md p-2 text-slate-600 hover:bg-slate-100">
                               <Pencil size={14} />
                             </button>
-                            <button type="button" onClick={() => void deleteOrder(order)} aria-label={`Delete ${order.order_code}`} className="rounded-md p-2 text-rose-700 hover:bg-rose-50">
+                            <button type="button" onClick={() => void deleteOrder(order)} aria-label={`Delete ${order.order_code}`} className="rounded-md p-2 text-rose-300 hover:bg-rose-500/10">
                               <Trash2 size={14} />
                             </button>
                           </div>
@@ -652,11 +652,11 @@ export function PnlDashboard() {
         </>
       ) : null}
       {editingOrder ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${editingOrder.order_code}`}>
-          <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-night/70 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${editingOrder.order_code}`}>
+          <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-surface p-5 shadow-xl sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Edit order</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-brass">Edit order</p>
                 <h2 className="mt-1 font-mono text-lg font-bold text-slate-950">{editingOrder.order_code}</h2>
               </div>
               <button type="button" onClick={() => setEditingOrder(null)} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">Close</button>
@@ -676,7 +676,7 @@ export function PnlDashboard() {
               </label>
               <label className="text-xs font-semibold text-slate-700">
                 Order Source
-                <select value={orderEditForm.orderSource} onChange={(event) => setOrderEditForm((form) => ({ ...form, orderSource: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                <select value={orderEditForm.orderSource} onChange={(event) => setOrderEditForm((form) => ({ ...form, orderSource: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-3 text-sm">
                   {["website", "tiktok", "telegram", "viber", "messenger", "walk_in"].map((source) => (
                     <option key={source} value={source}>{source === "walk_in" ? "Walk-in" : source.charAt(0).toUpperCase() + source.slice(1)}</option>
                   ))}
@@ -701,7 +701,7 @@ export function PnlDashboard() {
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" onClick={() => setEditingOrder(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
-              <button type="button" disabled={orderEditBusy} onClick={() => void saveOrderEdit()} className="h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
+              <button type="button" disabled={orderEditBusy} onClick={() => void saveOrderEdit()} className="h-10 rounded-lg bg-brass px-4 text-sm font-semibold text-night hover:bg-brass-bright disabled:opacity-50">
                 {orderEditBusy ? "Saving…" : "Save changes"}
               </button>
             </div>

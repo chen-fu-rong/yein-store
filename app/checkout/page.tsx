@@ -482,27 +482,41 @@ export default function CheckoutPage() {
   }
 
   return (
-    <main className="min-h-screen min-w-0 px-4 py-8 sm:px-6 sm:py-12">
+    <main className="min-h-screen min-w-0 bg-paper px-4 py-8 text-ink sm:px-6 sm:py-12">
       <div className="mx-auto mb-6 max-w-6xl">
-        <Link href="/cart" className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 transition hover:text-white">
+        <Link
+          href="/cart"
+          className="inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-sm font-medium text-ink-soft transition hover:text-ink"
+        >
           <ArrowLeft size={16} aria-hidden="true" /> Back to bag
         </Link>
       </div>
-      <form onSubmit={handlePlaceOrder} className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[1.35fr_0.85fr] lg:items-start">
-        <section className="min-w-0 space-y-8 rounded-3xl border border-white/10 bg-[#111114] p-5 sm:p-8">
-          <div className="border-b border-white/10 pb-6">
-            <p className="text-xs font-semibold tracking-[0.2em] text-amber-400">SECURE CHECKOUT</p>
-            <h1 className="mt-3 text-4xl font-bold tracking-[-0.03em] text-white sm:text-5xl">Checkout</h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-zinc-400">Guest checkout is available. Enter your delivery details and upload your KPay payment slip to place your order.</p>
+      <form
+        onSubmit={handlePlaceOrder}
+        className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[1.35fr_0.85fr] lg:items-start"
+      >
+        <section className="min-w-0 space-y-8 rounded-3xl border border-line bg-surface p-5 shadow-[0_18px_45px_-38px_rgba(27,23,20,0.4)] sm:p-8">
+          <div className="border-b border-line pb-6">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass-strong">
+              Secure checkout
+            </p>
+            <h1 className="mt-3 text-4xl font-bold tracking-[-0.04em] text-ink sm:text-5xl">
+              Checkout
+            </h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-ink-soft">
+              Guest checkout is available. Enter your delivery details and upload your KPay payment slip to place your order.
+            </p>
           </div>
 
           <section className="space-y-4">
             <div className="flex items-center gap-3">
-              <span className="grid size-7 place-items-center rounded-full bg-white/10 text-xs font-semibold text-white">1</span>
-              <h2 className="text-lg font-semibold text-white">Delivery details</h2>
+              <span className="grid size-8 place-items-center rounded-full bg-ink text-xs font-semibold text-paper">
+                1
+              </span>
+              <h2 className="text-lg font-semibold text-ink">Delivery details</h2>
             </div>
             {hasAutoFilledCustomerInfo ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-400/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-300">
                 <span>✓ Saved details auto-filled</span>
                 <button
                   type="button"
@@ -521,23 +535,23 @@ export default function CheckoutPage() {
                       );
                     }
                   }}
-                  className="font-semibold underline underline-offset-2"
+                  className="min-h-9 px-1 font-semibold underline underline-offset-2"
                 >
                   Clear
                 </button>
               </div>
             ) : null}
-            <label className="block text-sm font-medium text-zinc-300">
+            <label className="block text-sm font-medium text-ink">
               Customer name
               <input
                 required
                 autoComplete="name"
                 value={customerInfo.name}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, name: event.target.value })}
-                className="mt-2 h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-sm text-white outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
+                className="mt-2 h-12 w-full rounded-xl border border-line-strong bg-paper px-4 text-sm text-ink outline-none transition placeholder:text-ink-soft/80 focus:border-brass focus:ring-2 focus:ring-brass/20"
               />
             </label>
-            <label className="block text-sm font-medium text-zinc-300">
+            <label className="block text-sm font-medium text-ink">
               Phone number
               <input
                 required
@@ -547,10 +561,10 @@ export default function CheckoutPage() {
                 placeholder="09..."
                 value={customerInfo.phone}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, phone: event.target.value })}
-                className="mt-2 h-12 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 text-sm text-white outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
+                className="mt-2 h-12 w-full rounded-xl border border-line-strong bg-paper px-4 text-sm text-ink outline-none transition placeholder:text-ink-soft/80 focus:border-brass focus:ring-2 focus:ring-brass/20"
               />
             </label>
-            <label className="block text-sm font-medium text-zinc-300">
+            <label className="block text-sm font-medium text-ink">
               Delivery address / notes
               <textarea
                 required
@@ -558,48 +572,64 @@ export default function CheckoutPage() {
                 rows={3}
                 value={customerInfo.address}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, address: event.target.value })}
-                className="mt-2 w-full rounded-xl border border-white/15 bg-[#18181b] px-4 py-3 text-sm text-white outline-none transition placeholder:text-zinc-500 focus:border-white/35 focus:ring-2 focus:ring-white/10"
+                className="mt-2 w-full rounded-xl border border-line-strong bg-paper px-4 py-3 text-sm text-ink outline-none transition placeholder:text-ink-soft/80 focus:border-brass focus:ring-2 focus:ring-brass/20"
               />
             </label>
           </section>
           {customerInfoNotice ? (
-            <p role="status" className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-300">
+            <p role="status" className="rounded-xl border border-brass/30 bg-brass-soft p-3 text-sm text-brass-strong">
               {customerInfoNotice}
             </p>
           ) : null}
 
-          <section className="border-t border-white/10 pt-8">
+          <section className="border-t border-line pt-8">
             <div className="flex items-center gap-3">
-              <span className="grid size-7 place-items-center rounded-full bg-white/10 text-xs font-semibold text-white">2</span>
-              <h2 className="text-lg font-semibold text-white">Review items</h2>
+              <span className="grid size-8 place-items-center rounded-full bg-ink text-xs font-semibold text-paper">
+                2
+              </span>
+              <h2 className="text-lg font-semibold text-ink">Review items</h2>
             </div>
             {items.length === 0 ? (
-              <div className="mt-4 rounded-2xl border border-white/10 bg-[#18181b] p-6 text-center text-sm text-zinc-400">
-                Your cart is empty. <Link href="/store" className="font-semibold underline">Continue shopping</Link>
+              <div className="mt-4 rounded-2xl border border-line bg-paper p-6 text-center text-sm text-ink-soft">
+                Your cart is empty.{" "}
+                <Link href="/store" className="font-semibold text-ink underline underline-offset-2">
+                  Continue shopping
+                </Link>
               </div>
             ) : (
               <div className="mt-4 space-y-3">
                 {items.map((item) => (
-                  <div key={item.id} className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#18181b] p-4">
+                  <div
+                    key={item.id}
+                    className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-line bg-paper p-4"
+                  >
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-white">{item.name}</p>
-                      <p className="mt-1 text-sm tabular-nums text-zinc-400">{formatMMK(item.price)} · {item.quantity}</p>
+                      <p className="truncate font-medium text-ink">{item.name}</p>
+                      <p className="mt-1 text-sm tabular-nums text-ink-soft">
+                        {formatMMK(item.price)} · {item.quantity}
+                      </p>
                     </div>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums text-white">{formatMMK(item.price * item.quantity)}</p>
+                    <p className="shrink-0 text-sm font-semibold tabular-nums text-ink">
+                      {formatMMK(item.price * item.quantity)}
+                    </p>
                   </div>
                 ))}
               </div>
             )}
           </section>
 
-          <section className="rounded-2xl border border-white/10 bg-[#18181b] p-5">
-            <h2 className="text-lg font-semibold text-white">KPay / WavePay</h2>
-            <p className="mt-3 text-sm text-zinc-300">KBZPay / WavePay Number: <strong className="tabular-nums">095104519</strong></p>
-            <p className="text-sm text-zinc-300">Account Name: <strong>Yein Store</strong></p>
-            <p className="mt-3 text-sm leading-6 text-zinc-300">
+          <section className="rounded-2xl border border-line bg-paper p-5">
+            <h2 className="text-lg font-semibold text-ink">KPay / WavePay</h2>
+            <p className="mt-3 text-sm text-ink-soft">
+              KBZPay / WavePay Number: <strong className="tabular-nums text-ink">095104519</strong>
+            </p>
+            <p className="text-sm text-ink-soft">
+              Account Name: <strong className="text-ink">Yein Store</strong>
+            </p>
+            <p className="mt-3 text-sm leading-6 text-ink-soft">
               ငွေလွှဲပြီးပါက KPay/WavePay Screenshot (စလစ်) အား အောက်တွင် တင်ပေးပါ။
             </p>
-            <label className="mt-4 block text-sm font-medium text-zinc-300">
+            <label className="mt-4 block text-sm font-medium text-ink">
               Payment slip image (max 5 MB)
               <input
                 required
@@ -610,47 +640,55 @@ export default function CheckoutPage() {
                   setUploadedUrl("");
                   setError("");
                 }}
-                className="mt-2 block w-full rounded-xl border border-dashed border-white/15 bg-[#111114] p-3 text-sm text-zinc-300 file:mr-3 file:rounded-full file:border-0 file:bg-white file:px-3 file:py-1.5 file:font-semibold file:text-zinc-950"
+                className="mt-2 block w-full cursor-pointer rounded-xl border border-dashed border-line-strong bg-surface p-3 text-sm text-ink-soft file:mr-3 file:rounded-full file:border-0 file:bg-ink file:px-4 file:py-2 file:text-sm file:font-semibold file:text-paper hover:file:bg-ink/90"
               />
             </label>
             {uploadedUrl && paymentSlip ? (
-              <p className="mt-2 text-sm text-emerald-300">Payment slip uploaded and ready.</p>
+              <p className="mt-2 text-sm font-medium text-emerald-300">
+                Payment slip uploaded and ready.
+              </p>
             ) : null}
             <Button
               type="button"
               variant="outline"
               onClick={handleSlipUpload}
               disabled={uploading || placingOrder || !paymentSlip || Boolean(uploadedUrl)}
-              className="mt-3 rounded-full border-white/15 bg-white/5 text-white hover:bg-white/10"
+              className="mt-3"
             >
               {uploading ? "Uploading slip..." : uploadedUrl ? "Slip uploaded" : "Upload Slip"}
             </Button>
           </section>
 
-          {error ? <p role="alert" className="rounded-xl border border-rose-500/20 bg-rose-500/10 p-3 text-sm text-rose-300">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
+              {error}
+            </p>
+          ) : null}
         </section>
 
-        <aside className="h-fit rounded-3xl border border-white/10 bg-[#111114] p-5 sm:p-8">
-          <h2 className="text-xl font-semibold text-white">Order summary</h2>
-          <div className="mt-6 space-y-3 text-sm text-zinc-400">
+        <aside className="h-fit rounded-3xl border border-line bg-surface p-5 shadow-[0_18px_45px_-35px_rgba(27,23,20,0.4)] sm:p-8">
+          <h2 className="text-xl font-semibold text-ink">Order summary</h2>
+          <div className="mt-6 space-y-3 text-sm text-ink-soft">
             <div className="flex justify-between gap-3">
               <span>Subtotal</span>
-              <span className="tabular-nums">{formatMMK(subtotal)}</span>
+              <span className="tabular-nums text-ink">{formatMMK(subtotal)}</span>
             </div>
             <div className="flex justify-between gap-3">
               <span>Delivery</span>
-              <span className="tabular-nums">{formatMMK(shipping)}</span>
+              <span className="tabular-nums text-ink">{formatMMK(shipping)}</span>
             </div>
-            <div className="flex justify-between border-t border-white/10 pt-3 text-base font-semibold text-white">
+            <div className="flex justify-between border-t border-line pt-3 text-base font-semibold text-ink">
               <span>Total</span>
               <span className="tabular-nums">{formatMMK(total)}</span>
             </div>
           </div>
 
-          <Button className="mt-8 w-full rounded-full bg-white text-zinc-950 hover:bg-zinc-200" type="submit" disabled={placingOrder || items.length === 0}>
+          <Button className="mt-8 w-full" type="submit" disabled={placingOrder || items.length === 0}>
             {placingOrder ? (uploading ? "Uploading slip..." : "Placing order...") : "Place Order"}
           </Button>
-          <p className="mt-3 text-center text-xs text-zinc-500">Any courier fee is paid separately on arrival.</p>
+          <p className="mt-3 text-center text-xs text-ink-soft">
+            Any courier fee is paid separately on arrival.
+          </p>
         </aside>
       </form>
     </main>
