@@ -1,5 +1,6 @@
 import { createPublicClient } from "@/lib/supabase/server";
-import StoreProductCard from "@/components/store-product-card";
+import { StoreCatalog } from "@/components/store-catalog";
+import type { StoreProduct } from "@/components/store-product-card";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 
@@ -8,14 +9,14 @@ export const revalidate = 60;
 export const metadata = {
   title: "Store",
   description:
-    "Browse ready-made 3D printed pieces from Yein Studio. Thoughtfully designed objects crafted in Myanmar.",
+    "Browse ready-made 3D printed pieces from Yein Studio. Precision objects fabricated in Myanmar.",
   alternates: {
     canonical: "/store",
   },
   openGraph: {
     title: "Store | Yein Studio",
     description:
-      "Browse ready-made 3D printed pieces from Yein Studio, crafted in Myanmar.",
+      "Browse ready-made 3D printed pieces from Yein Studio, fabricated in Myanmar.",
     url: "/store",
     siteName: "Yein Studio",
     locale: "en_US",
@@ -33,23 +34,14 @@ export const metadata = {
     card: "summary_large_image",
     title: "Store | Yein Studio",
     description:
-      "Browse ready-made 3D printed pieces from Yein Studio, crafted in Myanmar.",
+      "Browse ready-made 3D printed pieces from Yein Studio, fabricated in Myanmar.",
     images: ["/opengraph-image"],
   },
 } as const;
 
-type Product = {
-  id: string;
-  name: string;
-  description: string | null;
-  price: number;
-  stock: number;
-  image_url: string | null;
-};
-
 export default async function StorePage() {
   const supabase = createPublicClient();
-  let products: Product[] = [];
+  let products: StoreProduct[] = [];
   let unavailable = !supabase;
 
   if (supabase) {
@@ -62,59 +54,53 @@ export default async function StorePage() {
       console.warn("Unable to load store inventory:", error.message);
       unavailable = true;
     } else {
-      products = (data ?? []) as Product[];
+      products = (data ?? []) as StoreProduct[];
     }
   }
 
   return (
-    <main className="min-w-0 bg-paper px-4 py-8 text-ink sm:px-6 sm:py-12">
+    <main className="min-w-0 bg-paper px-4 py-6 text-ink sm:px-6 sm:py-8 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        <header className="studio-grid mb-8 overflow-hidden rounded-3xl border border-line bg-surface p-5 sm:mb-10 sm:p-8 lg:p-10">
-          <Link
-            href="/"
-            className="inline-flex min-h-11 items-center gap-2 rounded-full pr-3 text-sm font-medium text-ink-soft transition hover:text-ink"
-          >
-            <span className="grid size-9 place-items-center rounded-full border border-line bg-paper text-ink">
-              <ArrowLeft size={16} aria-hidden="true" />
-            </span>
-            Home
-          </Link>
-          <div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass-strong">
-                Ready-made collection
-              </p>
-              <h1 className="mt-3 text-5xl font-bold tracking-[-0.045em] text-ink sm:text-6xl">
-                Store
-              </h1>
-              <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft sm:text-base">
-                Explore ready-made pieces from Yein Studio, crafted with care.
-              </p>
+        {/* Compact above-the-fold header */}
+        <header className="studio-grid mb-6 flex flex-col gap-4 rounded-xl border border-line bg-surface p-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-soft transition hover:text-brass-strong"
+            >
+              <ArrowLeft size={12} aria-hidden="true" /> Home
+            </Link>
+            <h1 className="mt-2 text-3xl font-bold tracking-[-0.035em] text-ink sm:text-4xl">
+              Store
+            </h1>
+            <p className="mt-1 text-sm text-ink-soft">
+              Ready-made precision prints, stocked and dispatched from Yangon.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex h-9 items-center rounded-lg border border-line-strong bg-paper px-3 font-mono text-[11px] uppercase tracking-[0.1em] text-ink-soft">
+              <span className="font-bold tabular-nums text-ink">{products.length}</span>
+              <span className="ml-1.5">{products.length === 1 ? "SKU" : "SKUs"}</span>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex min-h-11 items-center rounded-full border border-line bg-paper px-4 text-sm text-ink-soft">
-                <span className="font-semibold tabular-nums text-ink">{products.length}</span>
-                <span className="ml-1.5">{products.length === 1 ? "item" : "items"}</span>
-              </div>
-              <Link
-                href="/#quote-calculator-title"
-                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-paper shadow-sm transition hover:bg-ink/90"
-              >
-                Get a custom quote
-                <ArrowUpRight size={15} aria-hidden="true" />
-              </Link>
-            </div>
+            <Link
+              href="/#quote-calculator-title"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brass px-3.5 font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-night transition hover:bg-brass-bright"
+            >
+              Custom Quote
+              <ArrowUpRight size={13} aria-hidden="true" />
+            </Link>
           </div>
         </header>
 
         {unavailable ? (
-          <div role="alert" className="rounded-3xl border border-brass/30 bg-brass-soft p-8 text-center">
+          <div role="alert" className="rounded-xl border border-brass/35 bg-brass-soft p-8 text-center">
             <p className="font-medium text-brass-strong">The store catalog is temporarily unavailable.</p>
-            <p className="mt-2 text-sm text-brass-strong/80">Please try again shortly.</p>
+            <p className="mt-1.5 text-sm text-ink-soft">Please try again shortly.</p>
           </div>
         ) : products.length === 0 ? (
-          <div className="rounded-3xl border border-line bg-surface p-12 text-center">
-            <p className="text-lg font-display font-semibold text-ink">
+          <div className="rounded-xl border border-line bg-surface p-12 text-center">
+            <p className="font-display text-lg font-semibold text-ink">
               No ready-made items are available yet.
             </p>
             <p className="mt-2 text-sm text-ink-soft">
@@ -122,18 +108,14 @@ export default async function StorePage() {
             </p>
             <Link
               href="/#quote-calculator-title"
-              className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-paper transition hover:bg-ink/90"
+              className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-brass px-4 font-mono text-xs font-bold uppercase tracking-[0.1em] text-night transition hover:bg-brass-bright"
             >
               Request a custom quote
-              <ArrowUpRight size={15} aria-hidden="true" />
+              <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {products.map((product) => (
-              <StoreProductCard key={product.id} product={product} />
-            ))}
-          </div>
+          <StoreCatalog products={products} />
         )}
       </div>
     </main>

@@ -1,26 +1,32 @@
 @import "tailwindcss";
 
 /* ---------------------------------------------------------------
-   Yein Studio design system — warm editorial studio (dark)
-   Deep warm ink canvas, elevated stone surfaces, cream text and
-   brass accents. The `night`/`cream` pair is reserved for contrast
-   bands and inverted floating bars. Print always resets to light.
+   Yein Studio design system — Option C: Precision Industrial Maker Lab
+   Bambu Lab / Teenage Engineering vibe matching reference image:
+   Cool matte obsidian canvas, elevated charcoal panels, crisp
+   wireframe hairline borders, white ink, vibrant Maker Green accent,
+   and monospace technical telemetry. Print resets to light paper.
    --------------------------------------------------------------- */
 
 :root {
-  --paper: #12100e;
-  --surface: #1b1714;
-  --surface-muted: #24201b;
-  --ink: #f6f3ec;
-  --ink-soft: #b3a795;
-  --line: #2d2721;
-  --line-strong: #4b4136;
-  --brass: #c79f4f;
-  --brass-strong: #e8b84b;
-  --brass-soft: #2c2313;
-  --brass-bright: #e8b84b;
-  --night: #0a0908;
-  --cream: #f6f3ec;
+  --paper: #0b0d0c;
+  --surface: #121514;
+  --surface-elevated: #181c1a;
+  --surface-muted: #1e2321;
+  --ink: #f3f5f4;
+  --ink-soft: #9aa39e;
+  --ink-faint: #6c7570;
+  --line: #232926;
+  --line-strong: #343d38;
+  --brass: #22c55e;
+  --brass-strong: #4ade80;
+  --brass-soft: #0e2416;
+  --brass-bright: #4ade80;
+  --lab-green: #22c55e;
+  --lab-green-bright: #4ade80;
+  --lab-green-soft: #0e2416;
+  --night: #070908;
+  --cream: #f3f5f4;
 
   --background: var(--paper);
   --foreground: var(--ink);
@@ -31,42 +37,37 @@
   --muted: var(--surface-muted);
   --muted-foreground: var(--ink-soft);
   --border: var(--line);
-  --accent-warm: var(--brass);
-  --destructive: #b91c1c;
-  --ring: var(--brass-bright);
+  --accent-warm: var(--lab-green);
+  --destructive: #dc2626;
+  --ring: var(--lab-green-bright);
 }
 
-/* Inverted warm-stone scale for Tailwind slate utilities. The POS
-   workspace, P&L dashboard and expenses manager use slate utilities,
-   so backgrounds become dark stone surfaces, borders become subtle
-   dark lines and text becomes warm cream. */
 @theme {
-  --color-slate-50: #221d18;
-  --color-slate-100: #2b251f;
-  --color-slate-200: #383027;
-  --color-slate-300: #54493c;
-  --color-slate-400: #a19685;
-  --color-slate-500: #b3a897;
-  --color-slate-600: #c9bead;
-  --color-slate-700: #ddd4c5;
-  --color-slate-800: #ebe5da;
-  --color-slate-900: #f6f3ec;
-  --color-slate-950: #fffdf9;
+  /* Cool industrial graphite ramp */
+  --color-slate-50: #181c1a;
+  --color-slate-100: #1f2422;
+  --color-slate-200: #2b332f;
+  --color-slate-300: #404b45;
+  --color-slate-400: #87918b;
+  --color-slate-500: #9aa39e;
+  --color-slate-600: #b6beb9;
+  --color-slate-700: #d1d6d3;
+  --color-slate-800: #e5e8e6;
+  --color-slate-900: #f3f5f4;
+  --color-slate-950: #ffffff;
 
-  /* POS accent family (previously violet) mapped to studio brass.
-     Low tints stay light so existing soft chips keep their contrast;
-     mid tones keep white-text buttons readable. */
-  --color-violet-50: #fbf5e8;
-  --color-violet-100: #f5e9cf;
-  --color-violet-200: #e9d4a6;
-  --color-violet-300: #d9b978;
-  --color-violet-400: #c79f4f;
-  --color-violet-500: #b1822b;
-  --color-violet-600: #a16207;
-  --color-violet-700: #854d0e;
-  --color-violet-800: #6b3d0c;
-  --color-violet-900: #4f2d09;
-  --color-violet-950: #2f1a04;
+  /* Map accent family to Bambu Lab green */
+  --color-violet-50: #f0fdf4;
+  --color-violet-100: #dcfce7;
+  --color-violet-200: #bbf7d0;
+  --color-violet-300: #86efac;
+  --color-violet-400: #4ade80;
+  --color-violet-500: #22c55e;
+  --color-violet-600: #16a34a;
+  --color-violet-700: #15803d;
+  --color-violet-800: #166534;
+  --color-violet-900: #14532d;
+  --color-violet-950: #052e16;
 }
 
 @theme inline {
@@ -81,174 +82,220 @@
   --color-border: var(--border);
   --color-paper: var(--paper);
   --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
   --color-surface-muted: var(--surface-muted);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-brass: var(--brass);
   --color-brass-strong: var(--brass-strong);
   --color-brass-soft: var(--brass-soft);
   --color-brass-bright: var(--brass-bright);
+  --color-lab-green: var(--lab-green);
+  --color-lab-green-bright: var(--lab-green-bright);
+  --color-lab-green-soft: var(--lab-green-soft);
   --color-accent-warm: var(--accent-warm);
   --color-night: var(--night);
   --color-cream: var(--cream);
 
-  --font-display: var(--font-space-grotesk), "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-dm-sans), "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --font-display: var(--font-space-grotesk), "Space Grotesk", var(--font-myanmar), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), "DM Sans", var(--font-myanmar), "Noto Sans Myanmar", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-myanmar: var(--font-noto-myanmar), "Noto Sans Myanmar", "Padauk", ui-sans-serif, system-ui, sans-serif;
 }
 
-* {
-  box-sizing: border-box;
-}
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
 
-html {
-  scroll-behavior: smooth;
-  background: var(--paper);
-  overflow-x: hidden;
-  color-scheme: dark;
-}
+  html {
+    scroll-behavior: smooth;
+    background: var(--paper);
+    overflow-x: hidden;
+    color-scheme: dark;
+  }
 
-body {
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  overflow-x: hidden;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-}
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
 
-h1,
-h2,
-h3,
-h4 {
-  font-family: var(--font-display);
-  letter-spacing: -0.025em;
-}
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+  }
 
-::selection {
-  background: rgba(232, 184, 75, 0.32);
-  color: var(--ink);
-}
+  ::selection {
+    background: rgba(34, 197, 94, 0.28);
+    color: var(--ink);
+  }
 
-a,
-button,
-input,
-textarea,
-select {
-  -webkit-tap-highlight-color: transparent;
-}
+  a,
+  button,
+  input,
+  textarea,
+  select {
+    -webkit-tap-highlight-color: transparent;
+  }
 
-/* Dark-theme form controls. Utility classes such as `bg-transparent`
-   or `bg-surface` still win on specificity where supplied. */
-:where(
-  input:not([type="checkbox"]):not([type="radio"]),
-  select,
-  textarea
-) {
-  background-color: var(--surface);
-  color: var(--ink);
-}
+  :where(
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea
+  ) {
+    background-color: var(--surface-muted);
+    color: var(--ink);
+  }
 
-input::placeholder,
-textarea::placeholder {
-  color: var(--ink-soft);
-}
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--ink-faint);
+  }
 
-button:not(:disabled),
-[role="button"]:not([aria-disabled="true"]),
-label[for],
-select:not(:disabled),
-summary {
-  cursor: pointer;
-}
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  label[for],
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--brass-bright);
-  outline-offset: 2px;
+  :focus-visible {
+    outline: 2px solid var(--lab-green-bright);
+    outline-offset: 2px;
+  }
+
+  /* Kept inside @layer base so Tailwind utilities like lg:hidden win cleanly. */
+  img,
+  svg {
+    display: block;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(243, 245, 244, 0.16) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(243, 245, 244, 0.16);
+    border-radius: 3px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(74, 222, 128, 0.35);
+    background-clip: padding-box;
+  }
 }
 
 .dark-surface :focus-visible,
 .dark-surface:focus-visible {
-  outline-color: var(--brass-bright);
+  outline-color: var(--lab-green-bright);
 }
 
-img,
-svg {
-  display: block;
-}
-
-/* Subtle warm scrollbars for the dark canvas */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(246, 243, 236, 0.22) transparent;
-}
-*::-webkit-scrollbar { width: 10px; height: 10px; }
-*::-webkit-scrollbar-track { background: transparent; }
-*::-webkit-scrollbar-thumb {
-  background: rgba(246, 243, 236, 0.2);
-  border-radius: 999px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-*::-webkit-scrollbar-thumb:hover { background: rgba(246, 243, 236, 0.32); background-clip: padding-box; }
-
-/* Blueprint grid texture for storefront hero / contrast bands */
+/* Precision CAD / Build-plate grid texture */
 .studio-grid {
   background-image:
-    linear-gradient(to right, rgba(246, 243, 236, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(246, 243, 236, 0.05) 1px, transparent 1px);
-  background-size: 44px 44px;
+    linear-gradient(to right, rgba(243, 245, 244, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(243, 245, 244, 0.04) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
-.dark-surface .studio-grid,
 .studio-grid-dark {
   background-image:
-    linear-gradient(to right, rgba(246, 243, 236, 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(246, 243, 236, 0.07) 1px, transparent 1px);
-  background-size: 44px 44px;
+    linear-gradient(to right, rgba(243, 245, 244, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(243, 245, 244, 0.05) 1px, transparent 1px),
+    linear-gradient(to right, rgba(34, 197, 94, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(34, 197, 94, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px, 96px 96px, 96px 96px;
 }
 
-.glass-card,
-.glass-dark {
-  background: var(--surface);
-  border: 1px solid var(--line);
+/* Architectural crosshair corner frame (green technical brackets) */
+.cad-frame {
+  position: relative;
 }
 
-.glass-pill {
-  background: var(--surface-muted);
-  border: 1px solid var(--line);
+.cad-frame::before,
+.cad-frame::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: var(--lab-green);
+  pointer-events: none;
+  z-index: 2;
 }
 
+.cad-frame::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid var(--lab-green);
+  border-left: 2px solid var(--lab-green);
+}
+
+.cad-frame::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid var(--lab-green);
+  border-right: 2px solid var(--lab-green);
+}
+
+/* Industrial linear range slider */
 .studio-slider {
   appearance: none;
   width: 100%;
-  height: 6px;
-  border-radius: 9999px;
-  background: linear-gradient(90deg, var(--brass), var(--brass-bright));
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
   outline: none;
 }
 
 .studio-slider::-webkit-slider-thumb {
   appearance: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--surface);
-  border: 3px solid var(--brass-strong);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  width: 14px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--lab-green);
+  border: 1px solid var(--night);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
   cursor: pointer;
 }
 
 .studio-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--surface);
-  border: 3px solid var(--brass-strong);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  width: 14px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--lab-green);
+  border: 1px solid var(--night);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
   cursor: pointer;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @keyframes drawer-in {
@@ -263,19 +310,51 @@ svg {
 }
 
 .animate-drawer-in {
-  animation: drawer-in 200ms ease-out both;
+  animation: drawer-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes fade-up {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
-.animate-fade-up { animation: fade-up 260ms ease-out both; }
+
+.animate-fade-up {
+  animation: fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .animate-drawer-in, .animate-fade-up { animation: none; }
-  *, *::before, *::after {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-drawer-in,
+  .animate-fade-up,
+  .animate-toast-in {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
@@ -287,27 +366,25 @@ svg {
 }
 
 @media print {
-  /* Reset tokens to the light paper theme so vouchers, receipts and
-     quotation printouts stay dark-on-white regardless of screen theme. */
   :root {
     --paper: #ffffff;
     --surface: #ffffff;
+    --surface-elevated: #ffffff;
     --surface-muted: #f3f4f6;
     --ink: #111111;
     --ink-soft: #4b5563;
+    --ink-faint: #6b7280;
     --line: #e5e7eb;
     --line-strong: #d1d5db;
-    --brass: #a16207;
-    --brass-strong: #854d0e;
-    --brass-soft: #f5e9cf;
-    --brass-bright: #854d0e;
+    --brass: #15803d;
+    --brass-strong: #166534;
+    --brass-soft: #dcfce7;
+    --brass-bright: #15803d;
     --night: #ffffff;
     --cream: #111111;
     --background: #ffffff;
     --foreground: #111111;
 
-    /* Restore the standard light slate/violet ramps so `print:slate-*`
-       utilities (e.g. payment history on receipts) stay dark-on-light. */
     --color-slate-50: #f8fafc;
     --color-slate-100: #f1f5f9;
     --color-slate-200: #e2e8f0;
@@ -319,17 +396,6 @@ svg {
     --color-slate-800: #1e293b;
     --color-slate-900: #0f172a;
     --color-slate-950: #020617;
-    --color-violet-50: #f5f3ff;
-    --color-violet-100: #ede9fe;
-    --color-violet-200: #ddd6fe;
-    --color-violet-300: #c4b5fd;
-    --color-violet-400: #a78bfa;
-    --color-violet-500: #8b5cf6;
-    --color-violet-600: #7c3aed;
-    --color-violet-700: #6d28d9;
-    --color-violet-800: #5b21b6;
-    --color-violet-900: #4c1d95;
-    --color-violet-950: #2e1065;
   }
 
   html {

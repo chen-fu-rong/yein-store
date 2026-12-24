@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { ArrowLeft, Check, Copy, ImageUp, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { useCart } from "@/components/providers/cart-provider";
 import { supabase } from "@/lib/supabase/client";
-import { ArrowLeft } from "lucide-react";
+import { STUDIO_CONTACT, formatMMK } from "@/lib/studio-pricing";
 
 const CUSTOMER_INFO_STORAGE_KEY = "yein-customer-info";
 
@@ -15,10 +17,6 @@ type CustomerInfo = {
   phone: string;
   address: string;
 };
-
-function formatMMK(value: number) {
-  return `${new Intl.NumberFormat("en-US").format(value)} MMK`;
-}
 
 function getErrorMessage(error: unknown) {
   if (error instanceof Error) return error.message;
@@ -48,11 +46,14 @@ function getErrorMessage(error: unknown) {
   return "Order placement failed.";
 }
 
+const inputClass =
+  "mt-1.5 h-11 w-full rounded-lg border border-line-strong bg-paper px-3.5 text-sm text-ink outline-none transition placeholder:text-ink-faint focus:border-brass focus:ring-1 focus:ring-brass/40";
+
 export default function CheckoutPage() {
   const router = useRouter();
+  const { toast } = useToast();
   const { items, subtotal, clearCart, reconcileItems } = useCart();
-  const shipping = 0;
-  const total = subtotal + shipping;
+  const total = subtotal;
 
   const [customerInfo, setCustomerInfo] = useState<CustomerInfo>({
     name: "",
@@ -63,12 +64,21 @@ export default function CheckoutPage() {
   const [hasAutoFilledCustomerInfo, setHasAutoFilledCustomerInfo] = useState(false);
   const [customerInfoNotice, setCustomerInfoNotice] = useState("");
   const [paymentSlip, setPaymentSlip] = useState<File | null>(null);
+  const [slipPreviewUrl, setSlipPreviewUrl] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [copiedKpay, setCopiedKpay] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [uploadedUrl, setUploadedUrl] = useState("");
   const [error, setError] = useState("");
   const submissionRef = useRef(false);
   const reconciliationSignatureRef = useRef("");
+  const checkoutIdempotencyKey = useRef("");
+
+  useEffect(() => {
+    if (!slipPreviewUrl) return;
+    return () => URL.revokeObjectURL(slipPreviewUrl);
+  }, [slipPreviewUrl]);
 
   useEffect(() => {
     if (items.length === 0) return;
@@ -78,7 +88,6 @@ export default function CheckoutPage() {
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [items.length]);
-  const checkoutIdempotencyKey = useRef("");
 
   useEffect(() => {
     if (!supabase || items.length === 0) return;
@@ -161,18 +170,15 @@ export default function CheckoutPage() {
         }
         if (!stored) {
           try {
-            // Migrate any legacy contact details out of long-lived localStorage.
             stored = window.localStorage.getItem(CUSTOMER_INFO_STORAGE_KEY);
-            if (stored) {
-              window.sessionStorage.setItem(CUSTOMER_INFO_STORAGE_KEY, stored);
-            }
+            if (stored) window.sessionStorage.setItem(CUSTOMER_INFO_STORAGE_KEY, stored);
           } catch {
             stored = null;
           }
           try {
             window.localStorage.removeItem(CUSTOMER_INFO_STORAGE_KEY);
           } catch {
-            // Ignore storage cleanup failures.
+            // ignore
           }
         }
         if (stored) {
@@ -187,15 +193,9 @@ export default function CheckoutPage() {
             "address" in parsed &&
             typeof parsed.address === "string"
           ) {
-            savedInfo = {
-              name: parsed.name,
-              phone: parsed.phone,
-              address: parsed.address,
-            };
+            savedInfo = { name: parsed.name, phone: parsed.phone, address: parsed.address };
             setCustomerInfo(savedInfo);
             setHasAutoFilledCustomerInfo(Boolean(savedInfo.name || savedInfo.phone || savedInfo.address));
-          } else {
-            throw new Error("Saved customer details are in an unexpected format.");
           }
         }
       } catch (storageError) {
@@ -216,8 +216,7 @@ export default function CheckoutPage() {
       if (!user || cancelled || customerInfoEdited.current) return;
 
       const metadata = user.user_metadata;
-      const metadataName =
-        metadata && typeof metadata.full_name === "string" ? metadata.full_name : "";
+      const metadataName = metadata && typeof metadata.full_name === "string" ? metadata.full_name : "";
       const metadataPhone = metadata && typeof metadata.phone === "string" ? metadata.phone : "";
       const metadataAddress = metadata && typeof metadata.address === "string" ? metadata.address : "";
       const { data: profile, error: profileError } = await supabase
@@ -253,9 +252,7 @@ export default function CheckoutPage() {
       }
     });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, []);
 
   function updateCustomerInfo(nextInfo: CustomerInfo) {
@@ -297,6 +294,43 @@ export default function CheckoutPage() {
     return () => window.clearTimeout(timeout);
   }, [customerInfo, syncSignedInCustomerInfo]);
 
+  function selectSlipFile(file: File | null) {
+    setError("");
+    setUploadedUrl("");
+    if (!file) {
+      setPaymentSlip(null);
+      setSlipPreviewUrl(null);
+      return;
+    }
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+      setError("Please select a JPEG, PNG, WebP, or GIF image for your payment slip.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Payment slip images must be 5 MB or smaller.");
+      return;
+    }
+    setPaymentSlip(file);
+    setSlipPreviewUrl(URL.createObjectURL(file));
+  }
+
+  function handleDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setIsDragging(false);
+    selectSlipFile(event.dataTransfer.files?.[0] ?? null);
+  }
+
+  async function copyKpayNumber() {
+    try {
+      await navigator.clipboard.writeText(STUDIO_CONTACT.kpayNumber);
+      setCopiedKpay(true);
+      toast(`Copied ${STUDIO_CONTACT.kpayNumber}`, "success");
+      window.setTimeout(() => setCopiedKpay(false), 1800);
+    } catch {
+      toast("Unable to copy. Please copy manually.", "error");
+    }
+  }
+
   async function uploadPaymentSlip(file: File) {
     if (!supabase) {
       throw new Error("Supabase is not configured yet. Add your environment variables to enable checkout.");
@@ -324,25 +358,6 @@ export default function CheckoutPage() {
     return data.path;
   }
 
-  async function handleSlipUpload() {
-    if (!paymentSlip) {
-      setError("Please select your KPay/WavePay payment slip.");
-      return;
-    }
-
-    try {
-      setUploading(true);
-      setError("");
-      const slipUrl = await uploadPaymentSlip(paymentSlip);
-      setUploadedUrl(slipUrl);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      submissionRef.current = false;
-      setUploading(false);
-    }
-  }
-
   async function handlePlaceOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (items.length === 0) {
@@ -350,7 +365,7 @@ export default function CheckoutPage() {
       return;
     }
     if (!paymentSlip) {
-      setError("Please select your KPay/WavePay payment slip.");
+      setError("Please attach your KPay / WavePay payment slip screenshot.");
       return;
     }
     if (!customerInfo.name.trim() || !customerInfo.phone.trim() || !customerInfo.address.trim()) {
@@ -383,12 +398,8 @@ export default function CheckoutPage() {
             address: customerInfo.address.trim(),
           }),
         );
-      } catch (storageError) {
-        setCustomerInfoNotice(
-          storageError instanceof Error
-            ? `Your details could not be saved on this device: ${storageError.message}`
-            : "Your details could not be saved on this device.",
-        );
+      } catch {
+        // ignore storage error
       }
       try {
         await syncSignedInCustomerInfo();
@@ -435,40 +446,27 @@ export default function CheckoutPage() {
       }
 
       void fetch("/api/notify-order", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          keepalive: true,
-          body: JSON.stringify({
-            orderId: orderData.id,
-            orderNumber: orderData.order_number,
-            receiptToken: orderData.receipt_token,
-            customerName: customerInfo.name.trim(),
-            customerPhone: customerInfo.phone.trim(),
-            customerAddress: customerInfo.address.trim(),
-            total,
-            paymentSlipUrl: slipUrl,
-            items: items.map((item) => ({
-              name: item.name,
-              quantity: item.quantity,
-              unitPrice: item.price,
-            })),
-          }),
-        })
-        .then(async (notificationResponse) => {
-          const notificationResult: unknown = await notificationResponse.json();
-          if (
-            !notificationResponse.ok ||
-            typeof notificationResult !== "object" ||
-            notificationResult === null ||
-            !("ok" in notificationResult) ||
-            notificationResult.ok !== true
-          ) {
-            console.warn("Order was placed, but the Telegram notification was not sent.");
-          }
-        })
-        .catch((notificationError: unknown) => {
-          console.warn("Order was placed, but the Telegram notification failed:", notificationError);
-        });
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        keepalive: true,
+        body: JSON.stringify({
+          orderId: orderData.id,
+          orderNumber: orderData.order_number,
+          receiptToken: orderData.receipt_token,
+          customerName: customerInfo.name.trim(),
+          customerPhone: customerInfo.phone.trim(),
+          customerAddress: customerInfo.address.trim(),
+          total,
+          paymentSlipUrl: slipUrl,
+          items: items.map((item) => ({
+            name: item.name,
+            quantity: item.quantity,
+            unitPrice: item.price,
+          })),
+        }),
+      }).catch((notificationError: unknown) => {
+        console.warn("Order was placed, but the Telegram notification failed:", notificationError);
+      });
 
       clearCart();
       router.replace(`/receipt/${encodeURIComponent(orderData.id)}?token=${encodeURIComponent(orderData.receipt_token)}`);
@@ -482,42 +480,45 @@ export default function CheckoutPage() {
   }
 
   return (
-    <main className="min-h-screen min-w-0 bg-paper px-4 py-8 text-ink sm:px-6 sm:py-12">
-      <div className="mx-auto mb-6 max-w-6xl">
+    <main className="min-h-screen min-w-0 bg-paper px-4 py-6 text-ink sm:px-6 sm:py-10 lg:px-8">
+      <div className="mx-auto mb-5 max-w-6xl">
         <Link
           href="/cart"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-sm font-medium text-ink-soft transition hover:text-ink"
+          className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-soft transition hover:text-brass-strong"
         >
-          <ArrowLeft size={16} aria-hidden="true" /> Back to bag
+          <ArrowLeft size={13} aria-hidden="true" /> Back to cart
         </Link>
       </div>
+
       <form
         onSubmit={handlePlaceOrder}
-        className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[1.35fr_0.85fr] lg:items-start"
+        className="mx-auto grid max-w-6xl gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start"
       >
-        <section className="min-w-0 space-y-8 rounded-3xl border border-line bg-surface p-5 shadow-[0_18px_45px_-38px_rgba(27,23,20,0.4)] sm:p-8">
-          <div className="border-b border-line pb-6">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass-strong">
-              Secure checkout
+        <section className="min-w-0 space-y-6 rounded-xl border border-line bg-surface p-5 sm:p-7">
+          <div className="border-b border-line pb-5">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-brass-strong">
+              Secure Checkout
             </p>
-            <h1 className="mt-3 text-4xl font-bold tracking-[-0.04em] text-ink sm:text-5xl">
+            <h1 className="mt-1.5 text-3xl font-bold tracking-[-0.035em] text-ink sm:text-4xl">
               Checkout
             </h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-ink-soft">
-              Guest checkout is available. Enter your delivery details and upload your KPay payment slip to place your order.
+            <p className="mt-1.5 text-sm text-ink-soft">
+              Guest checkout is supported. Complete delivery info and attach your KPay / WavePay slip below.
             </p>
           </div>
 
+          {/* STEP 01 */}
           <section className="space-y-4">
             <div className="flex items-center gap-3">
-              <span className="grid size-8 place-items-center rounded-full bg-ink text-xs font-semibold text-paper">
-                1
+              <span className="grid size-7 place-items-center rounded-md border border-brass/40 bg-brass-soft font-mono text-[11px] font-bold text-brass-strong">
+                01
               </span>
-              <h2 className="text-lg font-semibold text-ink">Delivery details</h2>
+              <h2 className="font-display text-base font-bold text-ink">Delivery Details</h2>
             </div>
+
             {hasAutoFilledCustomerInfo ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-300">
-                <span>✓ Saved details auto-filled</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                <span>Saved contact details auto-filled</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -527,89 +528,89 @@ export default function CheckoutPage() {
                     setCustomerInfoNotice("");
                     try {
                       window.sessionStorage.removeItem(CUSTOMER_INFO_STORAGE_KEY);
-                    } catch (storageError) {
-                      setCustomerInfoNotice(
-                        storageError instanceof Error
-                          ? `Saved details could not be cleared: ${storageError.message}`
-                          : "Saved details could not be cleared.",
-                      );
+                    } catch {
+                      // ignore
                     }
                   }}
-                  className="min-h-9 px-1 font-semibold underline underline-offset-2"
+                  className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] underline underline-offset-2"
                 >
                   Clear
                 </button>
               </div>
             ) : null}
-            <label className="block text-sm font-medium text-ink">
-              Customer name
-              <input
-                required
-                autoComplete="name"
-                value={customerInfo.name}
-                onChange={(event) => updateCustomerInfo({ ...customerInfo, name: event.target.value })}
-                className="mt-2 h-12 w-full rounded-xl border border-line-strong bg-paper px-4 text-sm text-ink outline-none transition placeholder:text-ink-soft/80 focus:border-brass focus:ring-2 focus:ring-brass/20"
-              />
-            </label>
-            <label className="block text-sm font-medium text-ink">
-              Phone number
-              <input
-                required
-                type="tel"
-                autoComplete="tel"
-                inputMode="tel"
-                placeholder="09..."
-                value={customerInfo.phone}
-                onChange={(event) => updateCustomerInfo({ ...customerInfo, phone: event.target.value })}
-                className="mt-2 h-12 w-full rounded-xl border border-line-strong bg-paper px-4 text-sm text-ink outline-none transition placeholder:text-ink-soft/80 focus:border-brass focus:ring-2 focus:ring-brass/20"
-              />
-            </label>
-            <label className="block text-sm font-medium text-ink">
-              Delivery address / notes
+
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-ink">
+                Customer name
+                <input
+                  required
+                  autoComplete="name"
+                  placeholder="Full name"
+                  value={customerInfo.name}
+                  onChange={(event) => updateCustomerInfo({ ...customerInfo, name: event.target.value })}
+                  className={inputClass}
+                />
+              </label>
+              <label className="block text-xs font-semibold text-ink">
+                Phone number
+                <input
+                  required
+                  type="tel"
+                  autoComplete="tel"
+                  inputMode="tel"
+                  placeholder="09..."
+                  value={customerInfo.phone}
+                  onChange={(event) => updateCustomerInfo({ ...customerInfo, phone: event.target.value })}
+                  className={`${inputClass} font-mono tabular-nums`}
+                />
+              </label>
+            </div>
+            <label className="block text-xs font-semibold text-ink">
+              Delivery address / pickup note
               <textarea
                 required
                 autoComplete="street-address"
                 rows={3}
+                placeholder="Township, street, building, or studio pickup note"
                 value={customerInfo.address}
                 onChange={(event) => updateCustomerInfo({ ...customerInfo, address: event.target.value })}
-                className="mt-2 w-full rounded-xl border border-line-strong bg-paper px-4 py-3 text-sm text-ink outline-none transition placeholder:text-ink-soft/80 focus:border-brass focus:ring-2 focus:ring-brass/20"
+                className="mt-1.5 w-full rounded-lg border border-line-strong bg-paper px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-ink-faint focus:border-brass focus:ring-1 focus:ring-brass/40"
               />
             </label>
           </section>
+
           {customerInfoNotice ? (
-            <p role="status" className="rounded-xl border border-brass/30 bg-brass-soft p-3 text-sm text-brass-strong">
+            <p role="status" className="rounded-lg border border-brass/35 bg-brass-soft p-3 text-xs text-brass-strong">
               {customerInfoNotice}
             </p>
           ) : null}
 
-          <section className="border-t border-line pt-8">
+          {/* STEP 02 */}
+          <section className="border-t border-line pt-6">
             <div className="flex items-center gap-3">
-              <span className="grid size-8 place-items-center rounded-full bg-ink text-xs font-semibold text-paper">
-                2
+              <span className="grid size-7 place-items-center rounded-md border border-brass/40 bg-brass-soft font-mono text-[11px] font-bold text-brass-strong">
+                02
               </span>
-              <h2 className="text-lg font-semibold text-ink">Review items</h2>
+              <h2 className="font-display text-base font-bold text-ink">Review Items</h2>
             </div>
             {items.length === 0 ? (
-              <div className="mt-4 rounded-2xl border border-line bg-paper p-6 text-center text-sm text-ink-soft">
+              <div className="mt-3 rounded-lg border border-dashed border-line-strong bg-paper p-6 text-center text-sm text-ink-soft">
                 Your cart is empty.{" "}
-                <Link href="/store" className="font-semibold text-ink underline underline-offset-2">
+                <Link href="/store" className="font-semibold text-brass-strong underline underline-offset-2">
                   Continue shopping
                 </Link>
               </div>
             ) : (
-              <div className="mt-4 space-y-3">
+              <div className="mt-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-paper">
                 {items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-line bg-paper p-4"
-                  >
+                  <div key={item.id} className="flex min-w-0 items-center justify-between gap-4 px-4 py-3">
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-ink">{item.name}</p>
-                      <p className="mt-1 text-sm tabular-nums text-ink-soft">
-                        {formatMMK(item.price)} · {item.quantity}
+                      <p className="break-words text-sm font-semibold text-ink">{item.name}</p>
+                      <p className="mt-0.5 font-mono text-[11px] tabular-nums text-ink-soft">
+                        {formatMMK(item.price)} × {item.quantity}
                       </p>
                     </div>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums text-ink">
+                    <p className="shrink-0 font-mono text-sm font-bold tabular-nums text-ink">
                       {formatMMK(item.price * item.quantity)}
                     </p>
                   </div>
@@ -618,76 +619,160 @@ export default function CheckoutPage() {
             )}
           </section>
 
-          <section className="rounded-2xl border border-line bg-paper p-5">
-            <h2 className="text-lg font-semibold text-ink">KPay / WavePay</h2>
-            <p className="mt-3 text-sm text-ink-soft">
-              KBZPay / WavePay Number: <strong className="tabular-nums text-ink">095104519</strong>
-            </p>
-            <p className="text-sm text-ink-soft">
-              Account Name: <strong className="text-ink">Yein Store</strong>
-            </p>
-            <p className="mt-3 text-sm leading-6 text-ink-soft">
-              ငွေလွှဲပြီးပါက KPay/WavePay Screenshot (စလစ်) အား အောက်တွင် တင်ပေးပါ။
-            </p>
-            <label className="mt-4 block text-sm font-medium text-ink">
-              Payment slip image (max 5 MB)
-              <input
-                required
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                onChange={(event) => {
-                  setPaymentSlip(event.target.files?.[0] ?? null);
-                  setUploadedUrl("");
-                  setError("");
-                }}
-                className="mt-2 block w-full cursor-pointer rounded-xl border border-dashed border-line-strong bg-surface p-3 text-sm text-ink-soft file:mr-3 file:rounded-full file:border-0 file:bg-ink file:px-4 file:py-2 file:text-sm file:font-semibold file:text-paper hover:file:bg-ink/90"
-              />
-            </label>
-            {uploadedUrl && paymentSlip ? (
-              <p className="mt-2 text-sm font-medium text-emerald-300">
-                Payment slip uploaded and ready.
+          {/* STEP 03 */}
+          <section className="border-t border-line pt-6">
+            <div className="flex items-center gap-3">
+              <span className="grid size-7 place-items-center rounded-md border border-brass/40 bg-brass-soft font-mono text-[11px] font-bold text-brass-strong">
+                03
+              </span>
+              <h2 className="font-display text-base font-bold text-ink">KPay / WavePay Payment</h2>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-line-strong bg-paper p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-soft">
+                    KBZPay / WavePay
+                  </p>
+                  <p className="mt-1 font-mono text-2xl font-bold tracking-tight tabular-nums text-brass-strong">
+                    {STUDIO_CONTACT.kpayNumber}
+                  </p>
+                  <p className="mt-0.5 text-xs text-ink-soft">
+                    Account Name: <strong className="text-ink">{STUDIO_CONTACT.kpayAccountName}</strong>
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void copyKpayNumber()}
+                  className="font-mono text-[11px] uppercase tracking-[0.08em]"
+                >
+                  {copiedKpay ? (
+                    <>
+                      <Check size={13} className="text-emerald-400" /> Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={13} /> Copy Number
+                    </>
+                  )}
+                </Button>
+              </div>
+              <p className="mt-3 border-t border-line pt-3 font-myanmar text-xs leading-6 text-ink-soft">
+                ငွေလွှဲပြီးပါက KPay / WavePay Screenshot (စလစ်) ကို အောက်တွင် တင်ပေးပါ။ Place Order နှိပ်ချိန်တွင် အလိုအလျောက် upload လုပ်ပေးပါမည်။
               </p>
-            ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleSlipUpload}
-              disabled={uploading || placingOrder || !paymentSlip || Boolean(uploadedUrl)}
-              className="mt-3"
-            >
-              {uploading ? "Uploading slip..." : uploadedUrl ? "Slip uploaded" : "Upload Slip"}
-            </Button>
+            </div>
+
+            <div className="mt-4">
+              <label
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                className={`flex min-h-36 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-5 text-center transition ${
+                  isDragging
+                    ? "border-brass bg-brass-soft/50"
+                    : paymentSlip
+                      ? "border-emerald-500/40 bg-emerald-500/5"
+                      : "border-line-strong bg-paper hover:border-brass/60"
+                }`}
+              >
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={(event) => selectSlipFile(event.target.files?.[0] ?? null)}
+                  className="sr-only"
+                />
+                {slipPreviewUrl && paymentSlip ? (
+                  <div className="flex w-full items-center gap-4 text-left">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={slipPreviewUrl}
+                      alt="Selected payment slip preview"
+                      className="size-20 shrink-0 rounded-lg border border-line-strong object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-ink">{paymentSlip.name}</p>
+                      <p className="mt-0.5 font-mono text-[11px] text-emerald-300">
+                        Ready to upload · {(paymentSlip.size / 1024).toFixed(0)} KB
+                      </p>
+                      <p className="mt-1 text-[11px] text-ink-soft">Click to replace image</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        selectSlipFile(null);
+                      }}
+                      aria-label="Remove payment slip"
+                      className="grid size-9 shrink-0 place-items-center rounded-lg border border-line-strong bg-surface text-ink-soft hover:border-rose-500/40 hover:text-rose-300"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid size-10 place-items-center rounded-lg border border-line-strong bg-surface text-brass">
+                      <ImageUp size={18} aria-hidden="true" />
+                    </div>
+                    <p className="text-sm font-semibold text-ink">
+                      Click to attach or drag payment slip here
+                    </p>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-faint">
+                      JPEG · PNG · WEBP · GIF (Max 5 MB)
+                    </p>
+                  </>
+                )}
+              </label>
+            </div>
           </section>
 
           {error ? (
-            <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
+            <p role="alert" className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 text-xs font-medium text-rose-200">
               {error}
             </p>
           ) : null}
         </section>
 
-        <aside className="h-fit rounded-3xl border border-line bg-surface p-5 shadow-[0_18px_45px_-35px_rgba(27,23,20,0.4)] sm:p-8">
-          <h2 className="text-xl font-semibold text-ink">Order summary</h2>
-          <div className="mt-6 space-y-3 text-sm text-ink-soft">
+        <aside className="cad-frame h-fit rounded-xl border border-line-strong bg-surface p-5 lg:sticky lg:top-20">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-brass-strong">
+            Summary
+          </p>
+          <h2 className="mt-1 font-display text-lg font-bold text-ink">Order Total</h2>
+          <dl className="mt-4 space-y-2.5 border-y border-line py-4 text-sm text-ink-soft">
             <div className="flex justify-between gap-3">
-              <span>Subtotal</span>
-              <span className="tabular-nums text-ink">{formatMMK(subtotal)}</span>
+              <dt>Subtotal</dt>
+              <dd className="font-mono tabular-nums text-ink">{formatMMK(subtotal)}</dd>
             </div>
             <div className="flex justify-between gap-3">
-              <span>Delivery</span>
-              <span className="tabular-nums text-ink">{formatMMK(shipping)}</span>
+              <dt>Courier fee</dt>
+              <dd className="font-mono text-xs text-ink-soft">Paid on arrival</dd>
             </div>
-            <div className="flex justify-between border-t border-line pt-3 text-base font-semibold text-ink">
-              <span>Total</span>
-              <span className="tabular-nums">{formatMMK(total)}</span>
-            </div>
+          </dl>
+          <div className="mt-4 flex items-center justify-between">
+            <span className="font-display text-sm font-semibold uppercase tracking-[0.06em] text-ink">
+              Pay Now
+            </span>
+            <span className="font-mono text-xl font-bold tabular-nums text-brass-strong">
+              {formatMMK(total)}
+            </span>
           </div>
 
-          <Button className="mt-8 w-full" type="submit" disabled={placingOrder || items.length === 0}>
-            {placingOrder ? (uploading ? "Uploading slip..." : "Placing order...") : "Place Order"}
+          <Button
+            className="mt-5 w-full font-mono text-xs uppercase tracking-[0.1em]"
+            variant="accent"
+            size="lg"
+            type="submit"
+            disabled={placingOrder || items.length === 0}
+          >
+            {placingOrder ? (uploading ? "Uploading slip…" : "Placing order…") : "Place Order"}
           </Button>
-          <p className="mt-3 text-center text-xs text-ink-soft">
-            Any courier fee is paid separately on arrival.
+          <p className="mt-3 text-center text-[11px] leading-5 text-ink-faint">
+            Any courier delivery fee is paid separately to the rider on arrival.
           </p>
         </aside>
       </form>

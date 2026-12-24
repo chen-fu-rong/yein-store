@@ -1,9 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Pencil } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Modal } from "@/components/ui/modal";
+import { useToast } from "@/components/ui/toast";
 import { supabase } from "@/lib/supabase/client";
 import { notifyGoogleSheetsSync } from "@/lib/google-sheets-sync-client";
+import { formatMMK } from "@/lib/studio-pricing";
 
 export type ExpensePeriod = "today" | "30d" | "month" | "all";
 export type ExpenseCategory =
@@ -35,7 +41,7 @@ const categories: { value: ExpenseCategory; label: string }[] = [
   { value: "utilities", label: "Utilities / Internet" },
   { value: "delivery", label: "Delivery" },
   { value: "equipment", label: "Equipment" },
-  { value: "filament_stock", label: "Filament Stock (Cash-Out Only)" },
+  { value: "filament_stock", label: "Filament Stock (Cash-Out)" },
   { value: "other", label: "Other" },
 ];
 
@@ -107,10 +113,6 @@ function parseExpenses(value: unknown): StudioExpense[] {
   });
 }
 
-function formatMMK(value: number) {
-  return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value)} MMK`;
-}
-
 function formatExpenseDate(value: string) {
   const [year, month, day] = value.split("-").map(Number);
   return new Intl.DateTimeFormat("en-US", {
@@ -128,6 +130,7 @@ export function ExpensesManager({
   month: string;
   onRefreshSummary: () => Promise<void>;
 }) {
+  const { toast } = useToast();
   const [expenseDate, setExpenseDate] = useState(() => getYangonDate(new Date()));
   const [category, setCategory] = useState<ExpenseCategory>("packaging");
   const [title, setTitle] = useState("");
@@ -140,6 +143,7 @@ export function ExpensesManager({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [editingExpense, setEditingExpense] = useState<StudioExpense | null>(null);
+  const [deletingExpense, setDeletingExpense] = useState<StudioExpense | null>(null);
   const isFilamentStock = category === "filament_stock";
 
   const loadExpenses = useCallback(async () => {
@@ -202,6 +206,7 @@ export function ExpensesManager({
       });
       if (insertError) throw new Error(insertError.message);
       notifyGoogleSheetsSync();
+      toast("Expense added", "success");
       setTitle("");
       setAmount("");
       setVendor("");
@@ -214,21 +219,19 @@ export function ExpensesManager({
     }
   }
 
-  async function deleteExpense(expense: StudioExpense) {
-    if (!window.confirm(`Delete "${expense.title}" (${formatMMK(expense.amount_mmk)})?`)) return;
-    if (!supabase) {
-      setError("Supabase is not configured. Expense could not be deleted.");
-      return;
-    }
-    setBusyId(expense.id);
+  async function confirmDeleteExpense() {
+    if (!deletingExpense || !supabase) return;
+    setBusyId(deletingExpense.id);
     setError("");
     try {
       const { error: deleteError } = await supabase
         .from("studio_expenses")
         .delete()
-        .eq("id", expense.id);
+        .eq("id", deletingExpense.id);
       if (deleteError) throw new Error(deleteError.message);
       notifyGoogleSheetsSync();
+      toast(`Deleted "${deletingExpense.title}"`, "success");
+      setDeletingExpense(null);
       await Promise.all([loadExpenses(), onRefreshSummary()]);
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Unable to delete expense.");
@@ -261,6 +264,7 @@ export function ExpensesManager({
         .eq("id", editingExpense.id);
       if (updateError) throw new Error(updateError.message);
       notifyGoogleSheetsSync();
+      toast("Expense updated", "success");
       setEditingExpense(null);
       await Promise.all([loadExpenses(), onRefreshSummary()]);
     } catch (updateError) {
@@ -270,52 +274,59 @@ export function ExpensesManager({
     }
   }
 
+  const labelClass = "font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-soft";
+  const inputClass =
+    "mt-1 h-9 w-full rounded-lg border border-line-strong bg-surface px-2.5 text-xs text-ink outline-none focus:border-brass";
+
   return (
-    <section className="space-y-5 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6">
-      <div>
-        <h3 className="text-sm font-semibold text-slate-900">Expenses &amp; Purchases</h3>
-        <p className="mt-1 text-xs text-slate-500">Track operating costs and stock cash-out separately from per-print filament COGS.</p>
+    <section className="space-y-4 rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <div className="border-b border-line pb-3">
+        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-brass-strong">
+          Ledger // Outflows
+        </p>
+        <h3 className="mt-0.5 font-display text-base font-bold text-ink">
+          Expenses &amp; Purchases
+        </h3>
       </div>
 
-      <form onSubmit={handleSubmit} className="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-xs font-semibold text-slate-700">
-          Date
+      <form onSubmit={handleSubmit} className="grid gap-3 rounded-lg border border-line bg-paper p-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="block">
+          <span className={labelClass}>Date</span>
           <input
             required
             type="date"
             value={expenseDate}
             onChange={(event) => setExpenseDate(event.target.value)}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
+            className={`${inputClass} font-mono`}
           />
         </label>
-        <label className="text-xs font-semibold text-slate-700">
-          Category
+        <label className="block">
+          <span className={labelClass}>Category</span>
           <select
             value={category}
             onChange={(event) => {
-              const nextCategory = event.target.value;
-              if (isExpenseCategory(nextCategory)) setCategory(nextCategory);
+              if (isExpenseCategory(event.target.value)) setCategory(event.target.value);
             }}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
+            className={inputClass}
           >
             {categories.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
         </label>
-        <label className="text-xs font-semibold text-slate-700">
-          Item / Title
+        <label className="block">
+          <span className={labelClass}>Item / Title</span>
           <input
             required
             maxLength={160}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="e.g. Packing boxes"
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
+            className={inputClass}
           />
         </label>
-        <label className="text-xs font-semibold text-slate-700">
-          Amount (MMK)
+        <label className="block">
+          <span className={labelClass}>Amount (MMK)</span>
           <input
             required
             type="number"
@@ -323,156 +334,271 @@ export function ExpensesManager({
             step="1"
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
+            className={`${inputClass} font-mono tabular-nums`}
           />
         </label>
-        <label className="text-xs font-semibold text-slate-700 sm:col-span-1 lg:col-span-2">
-          Vendor <span className="font-normal text-slate-400">(optional)</span>
+        <label className="block lg:col-span-2">
+          <span className={labelClass}>Vendor (optional)</span>
           <input
             maxLength={160}
             value={vendor}
             onChange={(event) => setVendor(event.target.value)}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
+            className={inputClass}
           />
         </label>
-        <label className="text-xs font-semibold text-slate-700 sm:col-span-1 lg:col-span-2">
-          Notes <span className="font-normal text-slate-400">(optional)</span>
+        <label className="block lg:col-span-2">
+          <span className={labelClass}>Notes (optional)</span>
           <input
             maxLength={500}
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-2.5 text-sm font-normal"
+            className={inputClass}
           />
         </label>
-        <div className="flex flex-col justify-end gap-2 sm:col-span-2 lg:col-span-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col justify-between gap-2 sm:col-span-2 lg:col-span-4 sm:flex-row sm:items-center">
           {isFilamentStock ? (
             <p className="text-xs text-amber-200">
-              Tracked as cash-out only; filament cost is already deducted per print via Spoolman.
+              Cash-out only — filament COGS is deducted per print via Spoolman.
             </p>
-          ) : <span />}
-          <button
-            type="submit"
-            disabled={saving}
-            className="h-10 rounded-lg bg-brass px-4 text-xs font-semibold text-night hover:bg-brass-bright disabled:opacity-50"
-          >
+          ) : (
+            <span />
+          )}
+          <Button type="submit" variant="accent" size="sm" disabled={saving}>
             {saving ? "Saving…" : "Add Expense"}
-          </button>
+          </Button>
         </div>
       </form>
 
-      {error ? <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-300">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-2.5 text-xs text-rose-200">
+          {error}
+        </p>
+      ) : null}
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[700px] text-left text-xs">
-          <thead className="border-b border-slate-200 text-[10px] uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="px-3 py-2.5">Date</th>
-              <th className="px-3 py-2.5">Category</th>
-              <th className="px-3 py-2.5">Title</th>
-              <th className="px-3 py-2.5">Vendor</th>
-              <th className="px-3 py-2.5 text-right">Amount</th>
-              <th className="px-3 py-2.5 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
+      {loading ? (
+        <p className="py-6 text-center font-mono text-xs text-ink-faint">Loading expenses…</p>
+      ) : expenses.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-line-strong py-7 text-center font-mono text-xs text-ink-faint">
+          No expenses recorded in this period.
+        </p>
+      ) : (
+        <>
+          {/* Mobile stacked cards */}
+          <div className="space-y-2 md:hidden">
             {expenses.map((expense) => (
-              <tr key={expense.id}>
-                <td className="whitespace-nowrap px-3 py-3 text-slate-500">{formatExpenseDate(expense.expense_date)}</td>
-                <td className="px-3 py-3">
-                  <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${
-                    expense.category === "filament_stock" ? "bg-amber-500/10 text-amber-200" : "bg-brass/10 text-brass-strong"
-                  }`}>
-                    {categories.find((option) => option.value === expense.category)?.label ?? expense.category}
+              <article key={expense.id} className="rounded-lg border border-line bg-paper p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-ink">{expense.title}</p>
+                    <p className="mt-0.5 font-mono text-[10px] text-ink-soft">
+                      {formatExpenseDate(expense.expense_date)}
+                      {expense.vendor ? ` · ${expense.vendor}` : ""}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-ink">
+                    {formatMMK(expense.amount_mmk)}
                   </span>
-                </td>
-                <td className="max-w-56 truncate px-3 py-3 font-medium text-slate-800">{expense.title}</td>
-                <td className="max-w-40 truncate px-3 py-3 text-slate-500">{expense.vendor || "—"}</td>
-                <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-slate-800">{formatMMK(expense.amount_mmk)}</td>
-                <td className="px-3 py-3 text-right">
-                  <div className="flex justify-end gap-1">
+                </div>
+                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line pt-2">
+                  <Badge tone={expense.category === "filament_stock" ? "amber" : "brass"}>
+                    {categories.find((o) => o.value === expense.category)?.label ?? expense.category}
+                  </Badge>
+                  <div className="flex gap-1">
                     <button
                       type="button"
                       onClick={() => setEditingExpense({ ...expense })}
                       aria-label={`Edit ${expense.title}`}
-                      className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100"
+                      className="rounded border border-line-strong bg-surface p-1.5 text-ink-soft hover:text-ink"
                     >
-                      <Pencil size={13} />
+                      <Pencil size={12} />
                     </button>
                     <button
                       type="button"
-                      disabled={busyId === expense.id}
-                      onClick={() => void deleteExpense(expense)}
-                      className="rounded-md px-2 py-1 text-[10px] font-semibold text-rose-300 hover:bg-rose-500/10 disabled:opacity-50"
+                      onClick={() => setDeletingExpense(expense)}
+                      aria-label={`Delete ${expense.title}`}
+                      className="rounded border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300"
                     >
-                      {busyId === expense.id ? "Deleting…" : "Delete"}
+                      <Trash2 size={12} />
                     </button>
                   </div>
-                </td>
-              </tr>
+                </div>
+              </article>
             ))}
-            {!loading && expenses.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-3 py-7 text-center text-slate-500">No expenses in this period.</td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-        {loading ? <p className="py-5 text-center text-xs text-slate-500">Loading expense history…</p> : null}
-      </div>
+          </div>
 
-      {editingExpense ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-night/70 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${editingExpense.title}`}>
-          <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-surface p-5 shadow-xl sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-brass">Edit expense</p>
-                <h3 className="mt-1 text-lg font-bold text-slate-950">{editingExpense.title}</h3>
-              </div>
-              <button type="button" onClick={() => setEditingExpense(null)} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">Close</button>
-            </div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-semibold text-slate-700">
-                Date
-                <input type="date" value={editingExpense.expense_date} onChange={(event) => setEditingExpense((expense) => expense ? { ...expense, expense_date: event.target.value } : expense)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+          {/* Desktop table */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-line font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+                <tr>
+                  <th className="pb-2.5 pr-3">Date</th>
+                  <th className="pb-2.5 pr-3">Category</th>
+                  <th className="pb-2.5 pr-3">Title</th>
+                  <th className="pb-2.5 pr-3">Vendor</th>
+                  <th className="pb-2.5 pr-3 text-right">Amount</th>
+                  <th className="pb-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {expenses.map((expense) => (
+                  <tr key={expense.id} className="hover:bg-paper/60">
+                    <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-ink-soft">
+                      {formatExpenseDate(expense.expense_date)}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <Badge tone={expense.category === "filament_stock" ? "amber" : "brass"}>
+                        {categories.find((o) => o.value === expense.category)?.label ?? expense.category}
+                      </Badge>
+                    </td>
+                    <td className="max-w-56 truncate py-2.5 pr-3 font-medium text-ink">
+                      {expense.title}
+                    </td>
+                    <td className="max-w-40 truncate py-2.5 pr-3 text-ink-soft">
+                      {expense.vendor || "—"}
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-right font-mono font-bold tabular-nums text-ink">
+                      {formatMMK(expense.amount_mmk)}
+                    </td>
+                    <td className="py-2.5 text-right">
+                      <div className="inline-flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingExpense({ ...expense })}
+                          aria-label={`Edit ${expense.title}`}
+                          className="rounded border border-line-strong bg-paper p-1.5 text-ink-soft hover:text-ink"
+                        >
+                          <Pencil size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === expense.id}
+                          onClick={() => setDeletingExpense(expense)}
+                          aria-label={`Delete ${expense.title}`}
+                          className="rounded border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20 disabled:opacity-45"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <Modal
+        open={Boolean(editingExpense)}
+        onClose={() => setEditingExpense(null)}
+        eyebrow="Edit Expense"
+        title={editingExpense?.title ?? ""}
+      >
+        {editingExpense ? (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className={labelClass}>Date</span>
+                <input
+                  type="date"
+                  value={editingExpense.expense_date}
+                  onChange={(e) =>
+                    setEditingExpense((ex) => (ex ? { ...ex, expense_date: e.target.value } : ex))
+                  }
+                  className={`${inputClass} font-mono`}
+                />
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Category
-                <select value={editingExpense.category} onChange={(event) => {
-                  const categoryValue = event.target.value;
-                  if (isExpenseCategory(categoryValue)) setEditingExpense((expense) => expense ? { ...expense, category: categoryValue } : expense);
-                }} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-3 text-sm">
-                  {categories.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              <label className="block">
+                <span className={labelClass}>Category</span>
+                <select
+                  value={editingExpense.category}
+                  onChange={(e) => {
+                    if (isExpenseCategory(e.target.value)) {
+                      setEditingExpense((ex) =>
+                        ex ? { ...ex, category: e.target.value as ExpenseCategory } : ex,
+                      );
+                    }
+                  }}
+                  className={inputClass}
+                >
+                  {categories.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
                 </select>
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Item / Title
-                <input value={editingExpense.title} onChange={(event) => setEditingExpense((expense) => expense ? { ...expense, title: event.target.value } : expense)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              <label className="block">
+                <span className={labelClass}>Title</span>
+                <input
+                  value={editingExpense.title}
+                  onChange={(e) =>
+                    setEditingExpense((ex) => (ex ? { ...ex, title: e.target.value } : ex))
+                  }
+                  className={inputClass}
+                />
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Amount (MMK)
-                <input type="number" min="0" step="1" value={editingExpense.amount_mmk} onChange={(event) => setEditingExpense((expense) => expense ? { ...expense, amount_mmk: Number(event.target.value) } : expense)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              <label className="block">
+                <span className={labelClass}>Amount (MMK)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={editingExpense.amount_mmk}
+                  onChange={(e) =>
+                    setEditingExpense((ex) =>
+                      ex ? { ...ex, amount_mmk: Number(e.target.value) } : ex,
+                    )
+                  }
+                  className={`${inputClass} font-mono tabular-nums`}
+                />
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Vendor
-                <input value={editingExpense.vendor} onChange={(event) => setEditingExpense((expense) => expense ? { ...expense, vendor: event.target.value } : expense)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              <label className="block">
+                <span className={labelClass}>Vendor</span>
+                <input
+                  value={editingExpense.vendor}
+                  onChange={(e) =>
+                    setEditingExpense((ex) => (ex ? { ...ex, vendor: e.target.value } : ex))
+                  }
+                  className={inputClass}
+                />
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Notes
-                <input value={editingExpense.notes} onChange={(event) => setEditingExpense((expense) => expense ? { ...expense, notes: event.target.value } : expense)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              <label className="block">
+                <span className={labelClass}>Notes</span>
+                <input
+                  value={editingExpense.notes}
+                  onChange={(e) =>
+                    setEditingExpense((ex) => (ex ? { ...ex, notes: e.target.value } : ex))
+                  }
+                  className={inputClass}
+                />
               </label>
             </div>
-            {editingExpense.category === "filament_stock" ? (
-              <p className="mt-3 text-xs text-amber-200">Tracked as cash-out only; filament cost is already deducted per print via Spoolman.</p>
-            ) : null}
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={() => setEditingExpense(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
-              <button type="button" disabled={busyId === editingExpense.id} onClick={() => void saveExpenseEdit()} className="h-10 rounded-lg bg-brass px-4 text-sm font-semibold text-night hover:bg-brass-bright disabled:opacity-50">
-                {busyId === editingExpense.id ? "Saving…" : "Save changes"}
-              </button>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditingExpense(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="accent"
+                disabled={busyId === editingExpense.id}
+                onClick={() => void saveExpenseEdit()}
+              >
+                {busyId === editingExpense.id ? "Saving…" : "Save Changes"}
+              </Button>
             </div>
-          </section>
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deletingExpense)}
+        title={`Delete "${deletingExpense?.title ?? ""}"?`}
+        description={`This removes ${deletingExpense ? formatMMK(deletingExpense.amount_mmk) : "this expense"} from your ledger and recalculates P&L totals.`}
+        confirmLabel="Delete Expense"
+        destructive
+        busy={Boolean(deletingExpense && busyId === deletingExpense.id)}
+        onConfirm={() => void confirmDeleteExpense()}
+        onCancel={() => setDeletingExpense(null)}
+      />
     </section>
   );
 }

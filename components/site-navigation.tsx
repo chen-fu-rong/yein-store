@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Menu, ShoppingCart, X } from "lucide-react";
+import { ArrowUpRight, Menu, ShoppingCart, UserRound, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useCart } from "@/components/providers/cart-provider";
@@ -116,53 +116,93 @@ export function SiteNavigation() {
 
   return (
     <>
-      <nav className="sticky top-0 z-40 border-b border-line bg-paper/85 backdrop-blur-xl print:hidden">
-        <div className="mx-auto grid h-[72px] max-w-7xl grid-cols-[1fr_auto] items-center gap-2 px-4 sm:px-6 md:grid-cols-[1fr_auto_1fr] lg:px-8">
+      <nav className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur-md print:hidden">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <Link href="/" className="group inline-flex min-w-0 items-center gap-2.5 text-ink" aria-label="Yein Studio home">
-            <BrandLogo className="size-9 shrink-0 rounded-xl transition group-hover:scale-[1.03]" />
+            <BrandLogo className="size-8 shrink-0 rounded-md transition group-hover:opacity-90" />
             <span className="min-w-0">
-              <span className="block text-[17px] font-bold leading-none tracking-[0.08em]">YEIN</span>
-              <span className="mt-1 block whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.3em] text-ink-soft">Studio</span>
+              <span className="flex items-baseline gap-1.5 leading-none">
+                <span className="font-display text-sm font-bold tracking-[0.14em] text-ink">YEIN</span>
+                <span className="hidden font-mono text-[10px] tracking-[0.14em] text-brass-strong sm:inline">{`// LAB`}</span>
+              </span>
+              <span className="mt-0.5 block font-mono text-[9px] uppercase tracking-[0.22em] text-ink-soft">
+                3D Fabrication
+              </span>
             </span>
           </Link>
 
-          <div className="hidden items-center gap-1 rounded-full border border-line bg-surface/80 p-1 shadow-[0_1px_2px_rgba(27,23,20,0.04)] md:flex">
+          <div className="hidden items-center gap-1 md:flex">
             <Link
               href="/store"
-              className={`rounded-full px-4 py-2 text-sm font-medium transition ${pathname === "/store" ? "bg-ink text-paper shadow-sm" : "text-ink-soft hover:bg-surface-muted hover:text-ink"}`}
+              className={`rounded-md px-3.5 py-2 font-mono text-xs font-medium uppercase tracking-[0.12em] transition ${
+                pathname === "/store"
+                  ? "border border-brass/40 bg-brass-soft text-brass-strong"
+                  : "border border-transparent text-ink-soft hover:border-line-strong hover:bg-surface hover:text-ink"
+              }`}
             >
               Store
             </Link>
             <Link
               href="/#quote-calculator-title"
-              className="rounded-full px-4 py-2 text-sm font-medium text-ink-soft transition hover:bg-surface-muted hover:text-ink"
+              className="rounded-md border border-transparent px-3.5 py-2 font-mono text-xs font-medium uppercase tracking-[0.12em] text-ink-soft transition hover:border-line-strong hover:bg-surface hover:text-ink"
             >
-              Custom Quote
+              Quote
             </Link>
+            {isAdmin ? (
+              <Link
+                href="/pos"
+                className="inline-flex items-center gap-1 rounded-md border border-brass/35 bg-brass-soft px-3 py-2 font-mono text-xs font-semibold uppercase tracking-[0.1em] text-brass-strong transition hover:bg-brass hover:text-night"
+              >
+                POS <ArrowUpRight size={13} aria-hidden="true" />
+              </Link>
+            ) : null}
           </div>
 
-          <div className="flex items-center justify-self-end gap-2">
+          <div className="flex items-center gap-2">
+            {!loading && !user ? (
+              <Link
+                href="/login"
+                className="hidden h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-ink transition hover:border-ink/40 hover:bg-surface-elevated md:inline-flex"
+              >
+                <UserRound size={13} aria-hidden="true" />
+                Sign In
+              </Link>
+            ) : !loading && user ? (
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                className="hidden h-9 items-center gap-2 rounded-lg border border-line-strong bg-surface px-2.5 text-xs font-medium text-ink transition hover:border-brass/50 md:inline-flex"
+                aria-label="Open account menu"
+              >
+                <span className="grid size-6 place-items-center rounded bg-brass font-mono text-[11px] font-bold text-night">
+                  {accountInitial}
+                </span>
+                <span className="max-w-28 truncate">{accountName}</span>
+              </button>
+            ) : null}
+
             <Link
               href="/cart"
               aria-label={`Shopping bag, ${itemCount} ${itemCount === 1 ? "item" : "items"}`}
-              className={`relative inline-flex size-11 items-center justify-center rounded-full border transition ${pathname === "/cart" ? "border-ink bg-ink text-paper" : "border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-muted"}`}
+              className={`relative inline-flex h-9 items-center gap-2 rounded-lg border px-2.5 font-mono text-xs font-semibold transition ${
+                pathname === "/cart"
+                  ? "border-brass bg-brass text-night"
+                  : "border-line-strong bg-surface text-ink hover:border-ink/40 hover:bg-surface-elevated"
+              }`}
             >
-              <ShoppingCart size={18} aria-hidden="true" />
-              {itemCount > 0 ? (
-                <span className={`absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full px-1 text-[10px] font-bold leading-none tabular-nums ring-2 ring-paper ${pathname === "/cart" ? "bg-brass-bright text-night" : "bg-brass text-night"}`}>
-                  {itemCount > 99 ? "99+" : itemCount}
-                </span>
-              ) : null}
+              <ShoppingCart size={15} aria-hidden="true" />
+              <span className="tabular-nums">{itemCount > 99 ? "99+" : itemCount}</span>
             </Link>
+
             <button
               type="button"
               aria-label={drawerOpen ? "Close menu" : "Open menu"}
               aria-expanded={drawerOpen}
               aria-controls="site-menu-drawer"
               onClick={() => setDrawerOpen((open) => !open)}
-              className="inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition hover:border-line-strong hover:bg-surface-muted"
+              className="inline-flex size-9 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink transition hover:bg-surface-elevated md:hidden"
             >
-              {drawerOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+              {drawerOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
             </button>
           </div>
         </div>
@@ -175,60 +215,97 @@ export function SiteNavigation() {
                 type="button"
                 aria-label="Close menu"
                 onClick={closeDrawer}
-                className="fixed inset-0 h-full w-full bg-night/65 backdrop-blur-[2px]"
+                className="fixed inset-0 h-full w-full bg-night/80 backdrop-blur-[2px]"
               />
               <aside
                 id="site-menu-drawer"
                 role="dialog"
                 aria-modal="true"
                 aria-label="Site menu"
-                className="animate-drawer-in fixed bottom-0 right-0 top-0 flex w-full max-w-[360px] flex-col overflow-y-auto border-l border-line bg-surface text-ink shadow-2xl shadow-night/50"
+                className="animate-drawer-in fixed bottom-0 right-0 top-0 flex w-full max-w-[340px] flex-col overflow-y-auto border-l border-line-strong bg-surface text-ink shadow-2xl shadow-black/70"
               >
-                <div className="flex items-center justify-between border-b border-line px-5 py-4">
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink-soft">Menu</span>
-                  <button type="button" aria-label="Close menu" onClick={closeDrawer} className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-paper text-ink transition hover:bg-surface-muted">
-                    <X size={19} aria-hidden="true" />
+                <div className="flex h-16 items-center justify-between border-b border-line px-5">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-soft">
+                    Navigation
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Close menu"
+                    onClick={closeDrawer}
+                    className="grid size-9 shrink-0 place-items-center rounded-lg border border-line-strong bg-surface-muted text-ink transition hover:bg-surface-elevated"
+                  >
+                    <X size={17} aria-hidden="true" />
                   </button>
                 </div>
 
                 <div className="flex-1 p-5">
                   {!loading && user ? (
-                    <div className="mb-6 flex items-center gap-3 rounded-2xl border border-line bg-paper p-4">
-                      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-lg font-bold text-paper">{accountInitial}</span>
+                    <div className="mb-5 flex items-center gap-3 rounded-lg border border-line-strong bg-paper p-3.5">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-md bg-brass font-mono text-base font-bold text-night">
+                        {accountInitial}
+                      </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-ink">{accountName}</p>
-                        {user.email ? <p className="truncate text-xs text-ink-soft">{user.email}</p> : null}
+                        {user.email ? <p className="truncate font-mono text-[10px] text-ink-soft">{user.email}</p> : null}
                       </div>
-                      {isAdmin ? <span className="rounded-full border border-brass/25 bg-brass-soft px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-brass-strong">Admin</span> : null}
+                      {isAdmin ? (
+                        <span className="rounded border border-brass/35 bg-brass-soft px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-brass-strong">
+                          Admin
+                        </span>
+                      ) : null}
                     </div>
                   ) : !loading ? (
-                    <div className="mb-6 grid grid-cols-2 gap-2">
-                      <Link href="/login" onClick={closeDrawer} className="inline-flex min-h-11 min-w-0 items-center justify-center rounded-full border border-line-strong bg-surface px-2 py-2.5 text-center text-sm font-semibold text-ink transition hover:bg-surface-muted">Sign In</Link>
-                      <Link href="/register" onClick={closeDrawer} className="inline-flex min-h-11 min-w-0 items-center justify-center rounded-full bg-ink px-2 py-2.5 text-center text-sm font-semibold text-paper transition hover:bg-ink/90">Create Account</Link>
+                    <div className="mb-5 grid grid-cols-2 gap-2">
+                      <Link
+                        href="/login"
+                        onClick={closeDrawer}
+                        className="inline-flex h-10 items-center justify-center rounded-lg border border-line-strong bg-paper px-3 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink transition hover:bg-surface-elevated"
+                      >
+                        Sign In
+                      </Link>
+                      <Link
+                        href="/register"
+                        onClick={closeDrawer}
+                        className="inline-flex h-10 items-center justify-center rounded-lg bg-brass px-3 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-night transition hover:bg-brass-bright"
+                      >
+                        Register
+                      </Link>
                     </div>
                   ) : null}
 
                   <div className="space-y-1">
-                    <DrawerLink href="/" active={pathname === "/"} onClick={closeDrawer}>Home</DrawerLink>
-                    <DrawerLink href="/store" active={pathname === "/store"} onClick={closeDrawer}>Store</DrawerLink>
-                    <DrawerLink href="/#quote-calculator-title" active={false} onClick={closeDrawer}>Custom Print Quote</DrawerLink>
-                    <DrawerLink href="/cart" active={pathname === "/cart"} onClick={closeDrawer}>Cart</DrawerLink>
+                    <DrawerLink href="/" code="01" active={pathname === "/"} onClick={closeDrawer}>Home</DrawerLink>
+                    <DrawerLink href="/store" code="02" active={pathname === "/store"} onClick={closeDrawer}>Store Catalog</DrawerLink>
+                    <DrawerLink href="/#quote-calculator-title" code="03" active={false} onClick={closeDrawer}>Custom Quote</DrawerLink>
+                    <DrawerLink href="/cart" code="04" active={pathname === "/cart"} onClick={closeDrawer}>Cart ({itemCount})</DrawerLink>
                   </div>
 
                   {isAdmin ? (
                     <div className="mt-6 border-t border-line pt-5">
-                      <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-soft">Studio access</p>
-                      <Link href="/pos" onClick={closeDrawer} className="flex min-h-11 items-center justify-between rounded-full bg-ink px-4 py-3 text-sm font-semibold text-paper transition hover:bg-ink/90">
-                        Open POS Workspace <span aria-hidden="true">↗</span>
+                      <p className="mb-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-soft">
+                        Studio Terminal
+                      </p>
+                      <Link
+                        href="/pos"
+                        onClick={closeDrawer}
+                        className="flex h-11 items-center justify-between rounded-lg bg-brass px-4 font-mono text-xs font-bold uppercase tracking-[0.1em] text-night transition hover:bg-brass-bright"
+                      >
+                        Open POS Workspace
+                        <ArrowUpRight size={15} aria-hidden="true" />
                       </Link>
                     </div>
                   ) : null}
                 </div>
 
-                {error ? <p role="alert" className="px-5 pb-3 text-sm text-rose-300">{error}</p> : null}
+                {error ? <p role="alert" className="px-5 pb-3 text-xs text-rose-300">{error}</p> : null}
                 {!loading && user ? (
                   <div className="border-t border-line p-5">
-                    <button type="button" onClick={handleSignOut} disabled={signingOut} className="min-h-11 w-full rounded-full border border-line-strong bg-surface px-4 py-3 text-left text-sm font-semibold text-ink transition hover:bg-surface-muted disabled:cursor-wait disabled:opacity-60">
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      disabled={signingOut}
+                      className="h-10 w-full rounded-lg border border-line-strong bg-paper px-4 text-left font-mono text-xs font-semibold uppercase tracking-[0.1em] text-ink-soft transition hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-50"
+                    >
                       {signingOut ? "Signing out…" : "Sign out"}
                     </button>
                   </div>
@@ -244,11 +321,13 @@ export function SiteNavigation() {
 
 function DrawerLink({
   href,
+  code,
   active,
   onClick,
   children,
 }: {
   href: string;
+  code: string;
   active: boolean;
   onClick: () => void;
   children: React.ReactNode;
@@ -257,9 +336,14 @@ function DrawerLink({
     <Link
       href={href}
       onClick={onClick}
-      className={`block rounded-xl px-4 py-3 text-sm font-medium transition ${active ? "bg-ink text-paper" : "text-ink-soft hover:bg-surface-muted hover:text-ink"}`}
+      className={`flex items-center gap-3 rounded-lg border px-3.5 py-2.5 text-sm font-medium transition ${
+        active
+          ? "border-brass/40 bg-brass-soft text-brass-strong"
+          : "border-transparent text-ink-soft hover:border-line hover:bg-surface-elevated hover:text-ink"
+      }`}
     >
-      {children}
+      <span className="font-mono text-[10px] tracking-[0.1em] opacity-60">{code}</span>
+      <span>{children}</span>
     </Link>
   );
 }

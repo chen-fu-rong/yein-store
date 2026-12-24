@@ -1,6 +1,10 @@
 "use client";
 
-import { Copy, Printer, Send } from "lucide-react";
+import { useState } from "react";
+import { Check, Copy, Printer, Send } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { STUDIO_CONTACT } from "@/lib/studio-pricing";
 
 type ReceiptActionsProps = {
   orderNumber: string;
@@ -8,13 +12,15 @@ type ReceiptActionsProps = {
 };
 
 export function ReceiptActions({ orderNumber, documentType }: ReceiptActionsProps) {
+  const { toast } = useToast();
+  const [copied, setCopied] = useState(false);
   const documentLabel = documentType === "QUOTATION" ? "quotation" : "receipt";
   const documentLabelTitle = documentType === "QUOTATION" ? "Quotation" : "Receipt";
 
   function sendToTelegram() {
     const message = `Please view my Yein Studio ${documentLabelTitle} for order ${orderNumber}:\n${window.location.href}`;
     window.open(
-      `https://t.me/applingg?text=${encodeURIComponent(message)}`,
+      `${STUDIO_CONTACT.telegramUrl}?text=${encodeURIComponent(message)}`,
       "_blank",
       "noopener,noreferrer",
     );
@@ -23,53 +29,68 @@ export function ReceiptActions({ orderNumber, documentType }: ReceiptActionsProp
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      toast(`${documentLabelTitle} link copied`, "success");
+      window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // no-op: user can still copy from address bar
+      toast("Could not copy automatically. Copy from the address bar.", "error");
     }
   }
 
   return (
-    <div className="mt-6 rounded-3xl border border-line bg-surface p-5 shadow-[0_18px_45px_-38px_rgba(27,23,20,0.4)] sm:p-6 print:hidden">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mt-5 rounded-xl border border-line bg-surface p-5 print:hidden">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass-strong">
-            Next steps
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-brass-strong">
+            Actions
           </p>
-          <h2 className="mt-2 text-xl font-semibold tracking-[-0.02em] text-ink">
+          <h2 className="mt-1 font-display text-lg font-bold text-ink">
             Save or share your {documentLabel}
           </h2>
-          <p className="mt-1 text-sm leading-6 text-ink-soft">
-            Keep this {documentLabel} for your records. You can also send it to Yein Studio on Telegram.
+          <p className="mt-0.5 text-xs text-ink-soft">
+            Keep this link for pickup or delivery verification.
           </p>
         </div>
-        <p className="text-xs tabular-nums text-ink-soft">Order {orderNumber}</p>
+        <p className="font-mono text-xs tabular-nums text-ink-soft">{orderNumber}</p>
       </div>
 
-      <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <button
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <Button
           type="button"
+          variant="accent"
           onClick={() => window.print()}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-paper transition hover:bg-ink/90"
+          className="font-mono text-xs uppercase tracking-[0.08em]"
         >
-          <Printer size={16} aria-hidden="true" />
+          <Printer size={14} aria-hidden="true" />
           Print / Save PDF
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="secondary"
           onClick={sendToTelegram}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-5 py-3 text-sm font-semibold text-sky-200 transition hover:bg-sky-500/20"
+          className="border-sky-500/35 bg-sky-500/10 font-mono text-xs uppercase tracking-[0.08em] text-sky-200 hover:bg-sky-500/20"
         >
-          <Send size={16} aria-hidden="true" />
+          <Send size={14} aria-hidden="true" />
           Send via Telegram
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="outline"
           onClick={() => void copyLink()}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line-strong bg-surface px-5 py-3 text-sm font-semibold text-ink transition hover:bg-surface-muted"
+          className="font-mono text-xs uppercase tracking-[0.08em]"
         >
-          <Copy size={16} aria-hidden="true" />
-          Copy link
-        </button>
+          {copied ? (
+            <>
+              <Check size={14} className="text-emerald-400" aria-hidden="true" />
+              Copied
+            </>
+          ) : (
+            <>
+              <Copy size={14} aria-hidden="true" />
+              Copy link
+            </>
+          )}
+        </Button>
       </div>
     </div>
   );

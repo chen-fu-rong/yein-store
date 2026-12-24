@@ -1,8 +1,9 @@
 ﻿import type { Metadata, Viewport } from "next";
-import { DM_Sans, Space_Grotesk } from "next/font/google";
+import { DM_Sans, JetBrains_Mono, Noto_Sans_Myanmar, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/providers/auth-provider";
 import { CartProvider } from "@/components/providers/cart-provider";
+import { ToastProvider } from "@/components/ui/toast";
 import { SiteNavigation } from "@/components/site-navigation";
 import { SiteFooter } from "@/components/site-footer";
 
@@ -15,6 +16,19 @@ const spaceGrotesk = Space_Grotesk({
 const dmSans = DM_Sans({
   subsets: ["latin"],
   variable: "--font-dm-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
+
+const notoMyanmar = Noto_Sans_Myanmar({
+  subsets: ["myanmar"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-noto-myanmar",
   display: "swap",
 });
 
@@ -33,7 +47,7 @@ export const metadata: Metadata = {
     template: "%s | Yein Studio",
   },
   description:
-    "Yein Studio creates thoughtful ready-made 3D printed objects and custom multi-color prints in Myanmar.",
+    "Yein Studio creates precision ready-made 3D printed objects and custom multi-color prints in Myanmar.",
   applicationName: "Yein Studio",
   keywords: [
     "Yein Studio",
@@ -45,7 +59,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Yein Studio | 3D Printing & Custom Prints",
     description:
-      "Ready-made 3D printed objects and custom print services, made with care in Myanmar.",
+      "Ready-made 3D printed objects and custom print services, fabricated in Yangon, Myanmar.",
     url: "/",
     siteName: "Yein Studio",
     locale: "en_US",
@@ -63,7 +77,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Yein Studio | 3D Printing & Custom Prints",
     description:
-      "Ready-made 3D printed objects and custom print services, made with care in Myanmar.",
+      "Ready-made 3D printed objects and custom print services, fabricated in Yangon, Myanmar.",
     images: ["/opengraph-image"],
   },
   robots: {
@@ -85,7 +99,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#12100e",
+  themeColor: "#0b0d0c",
   colorScheme: "dark",
 };
 
@@ -97,15 +111,17 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${spaceGrotesk.variable} ${dmSans.variable} h-full antialiased`}
+      className={`${spaceGrotesk.variable} ${dmSans.variable} ${jetbrainsMono.variable} ${notoMyanmar.variable} h-full antialiased`}
       data-scroll-behavior="smooth"
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground">
+      <body className="flex min-h-full flex-col bg-background text-foreground">
         <AuthProvider>
           <CartProvider>
-            <SiteNavigation />
-            {children}
-            <SiteFooter />
+            <ToastProvider>
+              <SiteNavigation />
+              {children}
+              <SiteFooter />
+            </ToastProvider>
           </CartProvider>
         </AuthProvider>
       </body>

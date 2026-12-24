@@ -2,134 +2,120 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { ArrowLeft, ArrowRight, LockKeyhole, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/components/providers/cart-provider";
-import { ArrowLeft, Minus, Plus, ShoppingBag, LockKeyhole } from "lucide-react";
-
-function formatMMK(value: number) {
-  return `${new Intl.NumberFormat("en-US").format(value)} MMK`;
-}
-
-function isCloudinaryUrl(value: string | null | undefined): value is string {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && url.hostname === "res.cloudinary.com";
-  } catch {
-    return false;
-  }
-}
+import { formatMMK, isCloudinaryUrl } from "@/lib/studio-pricing";
 
 export default function CartPage() {
   const { items, subtotal, updateQuantity, removeItem } = useCart();
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
-    <main className="min-h-screen min-w-0 bg-paper px-4 py-8 text-ink sm:px-6 sm:py-12">
-      <div className="mx-auto max-w-5xl min-w-0">
-        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+    <main className="min-h-[75vh] min-w-0 bg-paper px-4 py-6 text-ink sm:px-6 sm:py-10 lg:px-8">
+      <div className="mx-auto max-w-6xl min-w-0">
+        <div className="mb-6 flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brass-strong">
-              Shopping bag
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-brass-strong">
+              Shopping Bag
             </p>
-            <h1 className="mt-2 text-4xl font-bold tracking-[-0.04em] text-ink sm:text-5xl">
-              Your bag
+            <h1 className="mt-1.5 text-3xl font-bold tracking-[-0.035em] text-ink sm:text-4xl">
+              Your cart
             </h1>
-            <p className="mt-2 text-sm text-ink-soft">
-              {itemCount} {itemCount === 1 ? "item" : "items"} in your bag.
+            <p className="mt-1 font-mono text-xs text-ink-soft">
+              {itemCount} {itemCount === 1 ? "ITEM" : "ITEMS"}
             </p>
           </div>
           {items.length > 0 ? (
             <Link
               href="/store"
-              className="inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-sm font-medium text-ink-soft transition hover:text-ink"
+              className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-soft transition hover:border-brass/50 hover:text-ink"
             >
-              <ArrowLeft size={15} aria-hidden="true" /> Continue shopping
+              <ArrowLeft size={13} aria-hidden="true" /> Continue shopping
             </Link>
           ) : null}
         </div>
 
         {items.length === 0 ? (
-          <div className="rounded-3xl border border-line bg-surface p-10 text-center sm:p-14">
-            <div className="mx-auto grid size-14 place-items-center rounded-2xl border border-line bg-paper text-brass">
-              <ShoppingBag size={24} aria-hidden="true" />
+          <div className="cad-frame rounded-xl border border-line bg-surface p-10 text-center sm:p-14">
+            <div className="mx-auto grid size-12 place-items-center rounded-lg border border-line-strong bg-paper text-brass">
+              <ShoppingBag size={22} aria-hidden="true" />
             </div>
-            <p className="mt-5 font-display text-xl font-semibold text-ink">Your cart is empty</p>
-            <p className="mt-2 text-sm text-ink-soft">
-              Discover ready-made pieces or request a custom 3D print.
+            <p className="mt-4 font-display text-lg font-semibold text-ink">Your cart is empty</p>
+            <p className="mt-1.5 text-sm text-ink-soft">
+              Explore ready-made prints or estimate a custom 3D print job.
             </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <Button asChild>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+              <Button asChild variant="accent">
                 <Link href="/store">Browse Store</Link>
               </Button>
-              <Link
-                href="/#quote-calculator-title"
-                className="inline-flex min-h-11 items-center rounded-full border border-line-strong bg-surface px-5 text-sm font-semibold text-ink transition hover:bg-surface-muted"
-              >
-                Get a Quote
-              </Link>
+              <Button asChild variant="outline">
+                <Link href="/#quote-calculator-title">Get a Quote</Link>
+              </Button>
             </div>
           </div>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[1.4fr_0.8fr] lg:items-start">
-            <div className="space-y-4">
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+            <div className="space-y-3">
               {items.map((item) => (
                 <article
                   key={item.id}
-                  className="flex min-w-0 gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-5"
+                  className="flex min-w-0 gap-3.5 rounded-xl border border-line bg-surface p-3.5 sm:gap-4 sm:p-4"
                 >
-                  <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-surface-muted ring-1 ring-line sm:h-28 sm:w-28">
+                  <div className="relative size-20 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-muted sm:size-24">
                     {isCloudinaryUrl(item.image_url) ? (
                       <Image
                         src={item.image_url}
                         alt={item.name}
                         fill
-                        sizes="112px"
+                        sizes="96px"
                         className="object-cover"
                       />
                     ) : null}
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                       <div className="min-w-0">
-                        <p className="truncate text-base font-semibold text-ink">{item.name}</p>
-                        <p className="mt-1 text-sm tabular-nums text-ink-soft">
-                          {formatMMK(item.price)}
+                        <p className="break-words font-display text-sm font-semibold leading-snug text-ink sm:text-base">
+                          {item.name}
+                        </p>
+                        <p className="mt-0.5 font-mono text-xs tabular-nums text-ink-soft">
+                          {formatMMK(item.price)} each
                         </p>
                       </div>
-                      <p className="shrink-0 text-sm font-semibold tabular-nums text-ink">
+                      <p className="shrink-0 font-mono text-sm font-bold tabular-nums text-brass-strong">
                         {formatMMK(item.price * item.quantity)}
                       </p>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                      <div className="inline-flex items-center gap-1 rounded-full border border-line bg-paper p-1 text-ink">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-1 rounded-lg border border-line bg-paper p-0.5">
                         <button
                           type="button"
                           aria-label={`Decrease ${item.name} quantity`}
                           onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                          className="grid size-10 place-items-center rounded-full text-ink-soft transition hover:bg-surface-muted hover:text-ink"
+                          className="grid size-8 place-items-center rounded-md text-ink-soft transition hover:bg-surface-elevated hover:text-ink"
                         >
-                          <Minus size={16} aria-hidden="true" />
+                          <Minus size={14} aria-hidden="true" />
                         </button>
-                        <span className="w-8 text-center text-sm font-medium tabular-nums">
+                        <span className="min-w-7 text-center font-mono text-xs font-bold tabular-nums text-ink">
                           {item.quantity}
                         </span>
                         <button
                           type="button"
                           aria-label={`Increase ${item.name} quantity`}
                           onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                          className="grid size-10 place-items-center rounded-full text-ink-soft transition hover:bg-surface-muted hover:text-ink"
+                          className="grid size-8 place-items-center rounded-md text-ink-soft transition hover:bg-surface-elevated hover:text-ink"
                         >
-                          <Plus size={16} aria-hidden="true" />
+                          <Plus size={14} aria-hidden="true" />
                         </button>
                       </div>
                       <button
                         type="button"
                         onClick={() => removeItem(item.id)}
-                        className="inline-flex min-h-10 items-center rounded-full px-3 py-1 text-sm text-ink-soft transition hover:bg-rose-500/10 hover:text-rose-300"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-transparent px-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-soft transition hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-300"
                       >
-                        Remove
+                        <Trash2 size={12} aria-hidden="true" /> Remove
                       </button>
                     </div>
                   </div>
@@ -137,35 +123,42 @@ export default function CartPage() {
               ))}
             </div>
 
-            <aside className="rounded-3xl border border-line bg-surface p-5 shadow-[0_18px_45px_-35px_rgba(27,23,20,0.4)] sm:p-6 lg:sticky lg:top-24">
-              <h2 className="text-lg font-semibold text-ink">Order summary</h2>
-              <div className="mt-5 space-y-3 text-sm">
+            <aside className="cad-frame rounded-xl border border-line-strong bg-surface p-5 lg:sticky lg:top-20">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-brass-strong">
+                Summary
+              </p>
+              <h2 className="mt-1 font-display text-lg font-bold text-ink">Order Summary</h2>
+              <dl className="mt-4 space-y-2.5 border-y border-line py-4 text-sm">
                 <div className="flex items-center justify-between gap-4 text-ink-soft">
-                  <span>Subtotal</span>
-                  <span className="tabular-nums text-ink">{formatMMK(subtotal)}</span>
+                  <dt>Subtotal</dt>
+                  <dd className="font-mono tabular-nums text-ink">{formatMMK(subtotal)}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 text-ink-soft">
-                  <span>Delivery</span>
-                  <span className="text-ink">Calculated at checkout</span>
+                  <dt>Courier fee</dt>
+                  <dd className="font-mono text-xs text-ink-soft">Paid on arrival</dd>
                 </div>
+              </dl>
+              <div className="mt-4 flex items-center justify-between gap-4">
+                <span className="font-display text-sm font-semibold uppercase tracking-[0.06em] text-ink">
+                  Total
+                </span>
+                <span className="font-mono text-xl font-bold tabular-nums text-brass-strong">
+                  {formatMMK(subtotal)}
+                </span>
               </div>
-              <div className="mt-5 border-t border-line pt-4">
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-base font-semibold text-ink">Total</span>
-                  <span className="font-display text-xl font-semibold tabular-nums text-ink">
-                    {formatMMK(subtotal)}
-                  </span>
-                </div>
-                <p className="mt-2 text-xs leading-5 text-ink-soft">
-                  Payment is confirmed after you upload your KPay slip on the checkout page.
-                </p>
-              </div>
-              <Link href="/checkout" className="mt-6 block">
-                <Button className="w-full">Proceed to Checkout</Button>
-              </Link>
-              <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-xs text-ink-soft">
-                <LockKeyhole size={12} aria-hidden="true" />
-                Secure checkout · Delivery / pickup
+              <p className="mt-2 text-xs leading-5 text-ink-soft">
+                Upload your KPay / WavePay payment slip on the next step to confirm your order.
+              </p>
+
+              <Button asChild variant="accent" size="lg" className="mt-5 w-full font-mono text-xs uppercase tracking-[0.1em]">
+                <Link href="/checkout">
+                  Proceed to Checkout
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              </Button>
+              <p className="mt-3.5 flex items-center justify-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-faint">
+                <LockKeyhole size={11} aria-hidden="true" />
+                Guest checkout · Pickup / Delivery
               </p>
             </aside>
           </div>

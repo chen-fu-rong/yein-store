@@ -1,9 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { AlertTriangle, Download, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Modal } from "@/components/ui/modal";
+import { useToast } from "@/components/ui/toast";
 import { supabase } from "@/lib/supabase/client";
 import { notifyGoogleSheetsSync } from "@/lib/google-sheets-sync-client";
+import { formatMMK, formatNumber } from "@/lib/studio-pricing";
 import { ExpensesManager, type ExpensePeriod } from "@/components/pos/expenses-manager";
 
 type Period = ExpensePeriod;
@@ -63,9 +69,18 @@ type PnlSummary = {
 
 const periodOptions: { label: string; value: Period }[] = [
   { label: "Today", value: "today" },
-  { label: "30 Days", value: "30d" },
+  { label: "30D", value: "30d" },
   { label: "Month", value: "month" },
-  { label: "All Time", value: "all" },
+  { label: "All", value: "all" },
+];
+
+const salesChannels: { source: string; label: string }[] = [
+  { source: "tiktok", label: "TikTok" },
+  { source: "telegram", label: "Telegram" },
+  { source: "viber", label: "Viber" },
+  { source: "messenger", label: "Messenger" },
+  { source: "website", label: "Website" },
+  { source: "walk_in", label: "Walk-in" },
 ];
 
 function getCurrentYangonMonth() {
@@ -95,7 +110,9 @@ function parseSummary(value: unknown): PnlSummary | null {
     !Array.isArray(value.recent_orders) ||
     !Array.isArray(value.by_source) ||
     !Array.isArray(value.expenses_by_category)
-  ) return null;
+  ) {
+    return null;
+  }
   const numberFields = [
     "total_revenue",
     "total_collected",
@@ -118,7 +135,6 @@ function parseSummary(value: unknown): PnlSummary | null {
   const recentOrders: RecentOrder[] = [];
   for (const entry of value.recent_orders) {
     if (!isRecord(entry)) return null;
-    const id = entry.id;
     const subtotal = finiteNumber(entry.subtotal);
     const discountAmount = finiteNumber(entry.discount_amount);
     const total = finiteNumber(entry.total);
@@ -127,7 +143,7 @@ function parseSummary(value: unknown): PnlSummary | null {
     const actualCost = finiteNumber(entry.actual_cost);
     const netProfit = finiteNumber(entry.net_profit);
     if (
-      typeof id !== "string" ||
+      typeof entry.id !== "string" ||
       typeof entry.customer_phone !== "string" ||
       typeof entry.customer_address !== "string" ||
       typeof entry.customer_handle !== "string" ||
@@ -147,7 +163,7 @@ function parseSummary(value: unknown): PnlSummary | null {
       return null;
     }
     recentOrders.push({
-      id,
+      id: entry.id,
       order_code: entry.order_code,
       customer_name: entry.customer_name,
       customer_phone: entry.customer_phone,
@@ -219,46 +235,39 @@ function parseSummary(value: unknown): PnlSummary | null {
   };
 }
 
-const salesChannels: { source: string; label: string }[] = [
-  { source: "tiktok", label: "TikTok" },
-  { source: "telegram", label: "Telegram" },
-  { source: "viber", label: "Viber" },
-  { source: "messenger", label: "Messenger" },
-  { source: "website", label: "Website" },
-  { source: "walk_in", label: "Walk-in" },
-];
-
-function formatMMK(value: number) {
-  return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value)} MMK`;
-}
-
 function KpiCard({
   label,
   value,
   detail,
-  color = "text-slate-950",
+  accent = "text-ink",
 }: {
   label: string;
   value: string;
   detail: string;
-  color?: string;
+  accent?: string;
 }) {
   return (
-    <article className="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-3 text-2xl font-bold tracking-tight ${color}`}>{value}</p>
-      <p className="mt-2 text-xs text-slate-500">{detail}</p>
+    <article className="min-w-0 rounded-xl border border-line bg-surface p-4">
+      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
+        {label}
+      </p>
+      <p className={`mt-2 whitespace-nowrap font-mono text-xl font-bold tracking-tight tabular-nums ${accent}`}>
+        {value}
+      </p>
+      <p className="mt-1.5 text-[11px] leading-4 text-ink-soft">{detail}</p>
     </article>
   );
 }
 
 export function PnlDashboard() {
+  const { toast } = useToast();
   const [period, setPeriod] = useState<Period>("30d");
   const [month, setMonth] = useState(getCurrentYangonMonth);
   const [summary, setSummary] = useState<PnlSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editingOrder, setEditingOrder] = useState<RecentOrder | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState<RecentOrder | null>(null);
   const [orderEditForm, setOrderEditForm] = useState({
     customerName: "",
     customerPhone: "",
@@ -270,8 +279,8 @@ export function PnlDashboard() {
     actualCost: "0",
   });
   const [orderEditBusy, setOrderEditBusy] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [sheetsBusy, setSheetsBusy] = useState(false);
-  const [sheetsNotice, setSheetsNotice] = useState("");
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
@@ -344,13 +353,11 @@ export function PnlDashboard() {
       discount > editingOrder.subtotal ||
       !Number.isFinite(paidAmount) ||
       paidAmount < 0 ||
-      paidAmount > newTotal
+      paidAmount > newTotal ||
+      !Number.isFinite(actualCost) ||
+      actualCost < 0
     ) {
-      setError("Check the customer name, discount, and paid amount.");
-      return;
-    }
-    if (!Number.isFinite(actualCost) || actualCost < 0) {
-      setError("Actual cost must be 0 or more.");
+      setError("Check customer name, discount, paid amount, and actual cost.");
       return;
     }
     setOrderEditBusy(true);
@@ -369,6 +376,7 @@ export function PnlDashboard() {
       });
       if (rpcError) throw new Error(rpcError.message);
       notifyGoogleSheetsSync();
+      toast(`Updated ${editingOrder.order_code}`, "success");
       setEditingOrder(null);
       await loadSummary();
     } catch (saveError) {
@@ -378,34 +386,28 @@ export function PnlDashboard() {
     }
   }
 
-  async function deleteOrder(order: RecentOrder) {
-    if (!window.confirm(
-      `Delete ${order.order_code}? Any deducted ready-made stock will be restored, and linked print runs will be unlinked.`,
-    )) return;
-    if (!supabase) return;
+  async function confirmDeleteOrder() {
+    if (!deletingOrder || !supabase) return;
+    setDeleteBusy(true);
     setError("");
     try {
-      const { error: rpcError } = await supabase.rpc("delete_pos_order", { p_order_id: order.id });
+      const { error: rpcError } = await supabase.rpc("delete_pos_order", {
+        p_order_id: deletingOrder.id,
+      });
       if (rpcError) throw new Error(rpcError.message);
       notifyGoogleSheetsSync();
+      toast(`Deleted ${deletingOrder.order_code}`, "success");
+      setDeletingOrder(null);
       await loadSummary();
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Unable to delete the order.");
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
-  const productionCost = summary
-    ? summary.total_filament_cost + summary.total_power_wear_cost + summary.total_extra_cost
-    : 0;
-  const profitMargin = summary && summary.total_revenue > 0
-    ? (summary.net_profit / summary.total_revenue) * 100
-    : 0;
-  const exportParams = new URLSearchParams({ period });
-  if (period === "month") exportParams.set("month", month);
-
   async function syncGoogleSheets() {
     setSheetsBusy(true);
-    setSheetsNotice("");
     try {
       const response = await fetch("/api/admin/reports/sync-sheets", {
         method: "POST",
@@ -420,34 +422,73 @@ export function PnlDashboard() {
             : "Unable to sync Google Sheets.",
         );
       }
-      const orderCount = finiteNumber(result.orders) ?? 0;
-      const expenseCount = finiteNumber(result.expenses) ?? 0;
-      setSheetsNotice(`Synced ${orderCount} orders & ${expenseCount} expenses to Google Sheets.`);
+      toast(
+        `Synced ${finiteNumber(result.orders) ?? 0} orders & ${finiteNumber(result.expenses) ?? 0} expenses`,
+        "success",
+      );
     } catch (syncError) {
-      setSheetsNotice(syncError instanceof Error ? syncError.message : "Unable to sync Google Sheets.");
+      toast(syncError instanceof Error ? syncError.message : "Unable to sync Google Sheets.", "error");
     } finally {
       setSheetsBusy(false);
     }
   }
 
+  const productionCost = summary
+    ? summary.total_filament_cost + summary.total_power_wear_cost + summary.total_extra_cost
+    : 0;
+  const profitMargin = summary && summary.total_revenue > 0
+    ? (summary.net_profit / summary.total_revenue) * 100
+    : 0;
+  const totalRuns = summary ? summary.completed_runs + summary.failed_runs : 0;
+  const wasteRate = summary && productionCost > 0
+    ? (summary.total_failed_waste / productionCost) * 100
+    : 0;
+  const exportParams = new URLSearchParams({ period });
+  if (period === "month") exportParams.set("month", month);
+
+  const maxBreakdown = summary
+    ? Math.max(
+        1,
+        summary.total_revenue,
+        productionCost,
+        summary.total_operating_expenses,
+        Math.abs(summary.net_profit),
+      )
+    : 1;
+
+  const hasUnlinkedZeroCost = Boolean(
+    summary && summary.recent_orders.some((o) => o.actual_cost === 0 && o.total > 0),
+  );
+
+  const labelClass = "font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-soft";
+  const inputClass =
+    "mt-1 h-9 w-full rounded-lg border border-line-strong bg-paper px-2.5 text-xs text-ink outline-none focus:border-brass";
+
   return (
-    <section className="min-w-0 space-y-6 overflow-x-hidden print:hidden">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <section className="min-w-0 space-y-5 print:hidden">
+      {/* Header Toolbar */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Financial overview</p>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Profit &amp; Waste (P&amp;L)</h2>
-          <p className="mt-1 text-sm text-slate-500">Revenue, collections, production costs, and failed print waste.</p>
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-brass-strong">
+            Financial Telemetry
+          </p>
+          <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight text-ink">
+            Profit &amp; Loss
+          </h2>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl border border-slate-200 bg-surface p-1 shadow-sm" aria-label="Report period">
+          <div className="flex rounded-lg border border-line bg-surface p-0.5" aria-label="Report period">
             {periodOptions.map((option) => (
               <button
-                key={option.label}
+                key={option.value}
                 type="button"
                 aria-pressed={period === option.value}
                 onClick={() => setPeriod(option.value)}
-                className={`rounded-lg px-3 py-2 text-xs font-semibold ${
-                  period === option.value ? "bg-cream text-night" : "text-slate-600 hover:bg-slate-100"
+                className={`rounded-md px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] transition ${
+                  period === option.value
+                    ? "bg-brass text-night"
+                    : "text-ink-soft hover:text-ink"
                 }`}
               >
                 {option.label}
@@ -455,259 +496,523 @@ export function PnlDashboard() {
             ))}
           </div>
           {period === "month" ? (
-            <label className="sr-only" htmlFor="pnl-report-month">Report month</label>
-          ) : null}
-          {period === "month" ? (
             <input
-              id="pnl-report-month"
+              aria-label="Report month"
               type="month"
               value={month}
-              onChange={(event) => setMonth(event.target.value || getCurrentYangonMonth())}
-              className="h-10 rounded-xl border border-slate-200 bg-surface px-3 text-xs font-semibold text-slate-700 shadow-sm"
+              onChange={(e) => setMonth(e.target.value || getCurrentYangonMonth())}
+              className="h-9 rounded-lg border border-line-strong bg-surface px-2.5 font-mono text-xs text-ink"
             />
           ) : null}
           <a
             href={`/api/admin/reports/excel?${exportParams.toString()}`}
             download
-            className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-surface px-3 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink hover:border-brass"
           >
-            Export Excel (.xlsx)
+            <Download size={12} /> Excel
           </a>
-          <button
+          <Button
             type="button"
+            variant="accent"
+            size="sm"
             onClick={() => void syncGoogleSheets()}
             disabled={sheetsBusy}
-            className="inline-flex h-10 items-center rounded-xl bg-brass px-3 text-xs font-semibold text-night shadow-sm hover:bg-brass-bright disabled:cursor-wait disabled:opacity-60"
+            className="h-9 font-mono text-[10px] uppercase tracking-[0.08em]"
           >
-            {sheetsBusy ? "Syncing…" : "Sync Google Sheets"}
-          </button>
+            <RefreshCw size={12} className={sheetsBusy ? "animate-spin" : ""} />
+            {sheetsBusy ? "Syncing…" : "Sync Sheets"}
+          </Button>
         </div>
       </div>
 
-      {error ? <p role="alert" className="rounded-xl bg-rose-500/10 p-4 text-sm text-rose-300">{error}</p> : null}
-      {sheetsNotice ? (
-        <p
-          role={sheetsNotice.startsWith("Synced ") ? "status" : "alert"}
-          className={`rounded-xl border px-4 py-3 text-sm ${
-            sheetsNotice.startsWith("Synced ")
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-              : "border-rose-500/30 bg-rose-500/10 text-rose-300"
-          }`}
-        >
-          {sheetsNotice}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 text-xs text-rose-200">
+          {error}
         </p>
       ) : null}
+
       {loading && !summary ? (
-        <p className="rounded-xl border border-slate-200 bg-surface p-8 text-center text-sm text-slate-500">Loading financial summary…</p>
+        <p className="rounded-xl border border-line bg-surface p-10 text-center font-mono text-xs text-ink-faint">
+          Loading financial summary…
+        </p>
       ) : summary ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          {/* KPI Grid — 2x2 on tablet, 4-col on desktop so MMK never wraps */}
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
-              label="Revenue"
+              label="Revenue & Cashflow"
               value={formatMMK(summary.total_revenue)}
-              detail={`${summary.order_count} orders in period`}
+              detail={`${summary.order_count} orders · Collected ${formatNumber(summary.total_collected)} · Due ${formatNumber(summary.total_outstanding)}`}
             />
             <KpiCard
               label="Production Cost (COGS)"
               value={formatMMK(productionCost)}
-              detail={`Filament ${formatMMK(summary.total_filament_cost)} · Power/wear ${formatMMK(summary.total_power_wear_cost)} · Extra ${formatMMK(summary.total_extra_cost)} · Waste ${formatMMK(summary.total_failed_waste)}`}
-              color="text-amber-200"
+              detail={`Mat ${formatNumber(summary.total_filament_cost)} · Power ${formatNumber(summary.total_power_wear_cost)} · Waste ${formatNumber(summary.total_failed_waste)}`}
+              accent="text-amber-200"
             />
             <KpiCard
               label="Operating Expenses"
               value={formatMMK(summary.total_operating_expenses)}
-              detail={`Collected ${formatMMK(summary.total_collected)} · Outstanding ${formatMMK(summary.total_outstanding)}`}
-              color="text-orange-300"
-            />
-            <KpiCard
-              label="Gross Profit"
-              value={formatMMK(summary.gross_profit)}
-              detail="Revenue less production costs (COGS)"
-              color={summary.gross_profit >= 0 ? "text-emerald-300" : "text-rose-300"}
+              detail={
+                summary.total_stock_purchases > 0
+                  ? `Stock cash-out ${formatNumber(summary.total_stock_purchases)} (excluded)`
+                  : `${summary.expenses_by_category.length} active categories`
+              }
+              accent="text-orange-300"
             />
             <KpiCard
               label="True Net Profit"
               value={formatMMK(summary.net_profit)}
-              detail={`${profitMargin.toFixed(1)}% margin after operating expenses`}
-              color={summary.net_profit >= 0 ? "text-emerald-300" : "text-rose-300"}
+              detail={`Gross ${formatNumber(summary.gross_profit)} · ${profitMargin.toFixed(1)}% margin`}
+              accent={summary.net_profit >= 0 ? "text-emerald-300" : "text-rose-300"}
             />
           </div>
 
-          {summary.total_stock_purchases > 0 ? (
-            <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
-              Stock Purchases (Cash-Out): <strong>{formatMMK(summary.total_stock_purchases)}</strong>
-              <span className="ml-1">· excluded from P&amp;L because filament is expensed per print via Spoolman.</span>
-            </p>
-          ) : null}
-
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
-            <div className="border-b border-slate-100 px-5 py-4">
-              <h3 className="text-sm font-semibold text-slate-900">Operating Expenses by Category</h3>
-            </div>
-            {summary.expenses_by_category.length ? (
-              <div className="flex flex-wrap gap-2 p-4">
-                {summary.expenses_by_category.map((item) => (
-                  <span key={item.category} className="rounded-full bg-slate-100 px-3 py-1.5 text-xs text-slate-700">
-                    <span className="font-semibold">{item.category.replaceAll("_", " ")}</span>
-                    <span className="ml-1.5 text-slate-500">{item.count} · {formatMMK(item.total_mmk)}</span>
-                  </span>
-                ))}
+          {/* Maker Lab Telemetry Row: Green Line/Area Chart + Circular Health Gauge */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
+            <section className="rounded-lg border border-line bg-surface p-4 sm:p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-ink">
+                    Production &amp; Revenue Overview
+                  </h3>
+                  <p className="font-mono text-[10px] text-ink-faint">
+                    {summary.recent_orders.length} recent orders · {totalRuns} print runs
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded border border-brass/35 bg-brass-soft px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-brass-strong">
+                  <span className="size-1.5 rounded-full bg-brass" /> Revenue Trend
+                </span>
               </div>
-            ) : (
-              <p className="px-5 py-5 text-xs text-slate-500">No operating expenses recorded in this period.</p>
-            )}
-          </section>
+              {(() => {
+                const ordered = [...summary.recent_orders].reverse();
+                const points = ordered.length >= 2
+                  ? ordered.map((o) => ({ label: o.order_code.slice(-4), value: o.total }))
+                  : [
+                      { label: "Start", value: 0 },
+                      { label: "Mid", value: Math.round(summary.total_revenue * 0.5) },
+                      { label: "Now", value: summary.total_revenue },
+                    ];
+                const maxVal = Math.max(1, ...points.map((p) => p.value));
+                const w = 600;
+                const h = 140;
+                const padX = 16;
+                const padY = 14;
+                const coords = points.map((p, i) => {
+                  const x = padX + (i / Math.max(1, points.length - 1)) * (w - padX * 2);
+                  const y = h - padY - (p.value / maxVal) * (h - padY * 2);
+                  return { x, y, ...p };
+                });
+                const linePath = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+                const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${h - padY} L${coords[0].x.toFixed(1)},${h - padY} Z`;
+                return (
+                  <div className="w-full overflow-hidden">
+                    <svg viewBox={`0 0 ${w} ${h}`} className="h-36 w-full" role="img" aria-label="Revenue trend chart">
+                      <defs>
+                        <linearGradient id="labGreenArea" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#22c55e" stopOpacity="0.32" />
+                          <stop offset="100%" stopColor="#22c55e" stopOpacity="0" />
+                        </linearGradient>
+                      </defs>
+                      {[0.25, 0.5, 0.75].map((ratio) => {
+                        const gy = padY + ratio * (h - padY * 2);
+                        return (
+                          <line
+                            key={ratio}
+                            x1={padX}
+                            y1={gy}
+                            x2={w - padX}
+                            y2={gy}
+                            stroke="#232926"
+                            strokeDasharray="4 4"
+                          />
+                        );
+                      })}
+                      <path d={areaPath} fill="url(#labGreenArea)" />
+                      <path d={linePath} fill="none" stroke="#4ade80" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+                      {coords.map((c) => (
+                        <circle key={`${c.label}-${c.x}`} cx={c.x} cy={c.y} r="3.5" fill="#0b0d0c" stroke="#4ade80" strokeWidth="2" />
+                      ))}
+                    </svg>
+                    <div className="mt-1 flex justify-between px-2 font-mono text-[9px] uppercase text-ink-faint">
+                      {coords.map((c, idx) => (
+                        <span key={`${c.label}-${idx}`}>{c.label}</span>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+            </section>
+
+            {/* Circular Print Success Gauge ("On Track %") */}
+            {(() => {
+              const successPct = totalRuns > 0 ? Math.round((summary.completed_runs / totalRuns) * 100) : 100;
+              const radius = 48;
+              const circumference = 2 * Math.PI * radius;
+              const dashOffset = circumference * (1 - successPct / 100);
+              return (
+                <section className="flex flex-col items-center justify-center rounded-lg border border-line bg-surface p-5">
+                  <div className="relative grid size-32 place-items-center">
+                    <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden="true">
+                      <circle cx="60" cy="60" r={radius} fill="none" stroke="#1e2321" strokeWidth="10" />
+                      <circle
+                        cx="60"
+                        cy="60"
+                        r={radius}
+                        fill="none"
+                        stroke={successPct >= 80 ? "#22c55e" : "#f59e0b"}
+                        strokeWidth="10"
+                        strokeLinecap="round"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={dashOffset}
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-brass-strong">
+                        {successPct >= 80 ? "On Track" : "Check Runs"}
+                      </span>
+                      <span className="font-mono text-2xl font-bold tabular-nums text-ink">
+                        {successPct}%
+                      </span>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-center font-mono text-[10px] text-ink-soft">
+                    {summary.completed_runs} done · {summary.failed_runs} failed
+                  </p>
+                </section>
+              );
+            })()}
+          </div>
+
+          {/* Visual Telemetry Bars */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* P&L Waterfall Bars */}
+            <section className="rounded-lg border border-line bg-surface p-4 sm:p-5">
+              <div className="mb-4 flex items-center justify-between gap-2 border-b border-line pb-2.5">
+                <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-ink">
+                  Revenue vs Cost Breakdown
+                </h3>
+                <span className="font-mono text-[10px] text-ink-faint">
+                  {totalRuns} runs · {wasteRate.toFixed(1)}% waste
+                </span>
+              </div>
+              <div className="space-y-3 font-mono text-[11px]">
+                {[
+                  { label: "Revenue", value: summary.total_revenue, color: "bg-cream" },
+                  { label: "Production COGS", value: productionCost, color: "bg-amber-400" },
+                  { label: "Failed Waste", value: summary.total_failed_waste, color: "bg-rose-400" },
+                  { label: "Operating Exp", value: summary.total_operating_expenses, color: "bg-orange-400" },
+                  {
+                    label: "Net Profit",
+                    value: summary.net_profit,
+                    color: summary.net_profit >= 0 ? "bg-emerald-400" : "bg-rose-500",
+                  },
+                ].map((bar) => {
+                  const pct = Math.min(100, Math.max(0, (Math.abs(bar.value) / maxBreakdown) * 100));
+                  return (
+                    <div key={bar.label}>
+                      <div className="mb-1 flex justify-between gap-2">
+                        <span className="text-ink-soft">{bar.label}</span>
+                        <span className="font-bold tabular-nums text-ink">{formatMMK(bar.value)}</span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-sm bg-paper">
+                        <div className={`h-full rounded-sm ${bar.color}`} style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Channel Share Bars */}
+            <section className="rounded-lg border border-line bg-surface p-4 sm:p-5">
+              <div className="mb-4 flex items-center justify-between gap-2 border-b border-line pb-2.5">
+                <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-ink">
+                  Sales by Channel
+                </h3>
+                <span className="font-mono text-[10px] text-ink-faint">
+                  {summary.order_count} orders
+                </span>
+              </div>
+              <div className="space-y-3">
+                {salesChannels.map((channel, idx) => {
+                  const row = summary.by_source.find((item) => item.source === channel.source);
+                  const rev = row?.revenue ?? 0;
+                  const ordersCount = row?.order_count ?? 0;
+                  const pct = summary.total_revenue > 0 ? (rev / summary.total_revenue) * 100 : 0;
+                  const barColors = ["bg-green-500", "bg-sky-500", "bg-amber-400", "bg-indigo-400", "bg-emerald-400", "bg-green-400"];
+                  return (
+                    <div key={channel.source}>
+                      <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-medium text-ink">
+                          {channel.label}{" "}
+                          <span className="font-mono text-[10px] text-ink-faint">({ordersCount})</span>
+                        </span>
+                        <span className="font-mono text-[11px] font-bold tabular-nums text-ink">
+                          {formatMMK(rev)}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-sm bg-paper">
+                        <div className={`h-full rounded-sm ${barColors[idx % barColors.length]}`} style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
 
           <ExpensesManager period={period} month={month} onRefreshSummary={loadSummary} />
 
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
-            <div className="border-b border-slate-100 px-5 py-4">
-              <h3 className="text-sm font-semibold text-slate-900">Sales by Channel</h3>
+          {/* Recent Orders */}
+          <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-ink">
+                Recent Orders ({summary.recent_orders.length})
+              </h3>
+              {hasUnlinkedZeroCost ? (
+                <span className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-200">
+                  <AlertTriangle size={11} /> Some orders have 0 actual cost (link prints in History)
+                </span>
+              ) : null}
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-5 py-3">Platform</th>
-                    <th className="px-5 py-3 text-right">Orders</th>
-                    <th className="px-5 py-3 text-right">Revenue</th>
-                    <th className="px-5 py-3 text-right">Net Profit</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {salesChannels.map((channel) => {
-                    const row = summary.by_source.find((item) => item.source === channel.source);
-                    const profit = row?.net_profit ?? 0;
-                    return (
-                      <tr key={channel.source}>
-                        <td className="px-5 py-3 font-medium text-slate-800">{channel.label}</td>
-                        <td className="px-5 py-3 text-right text-slate-600">{row?.order_count ?? 0}</td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right">{formatMMK(row?.revenue ?? 0)}</td>
-                        <td className={`whitespace-nowrap px-5 py-3 text-right font-semibold ${profit >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
-                          {formatMMK(profit)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
 
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
-            <div className="border-b border-slate-100 px-5 py-4">
-              <h3 className="text-sm font-semibold text-slate-900">Recent orders</h3>
-            </div>
-            {summary.recent_orders.length ? (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[780px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-5 py-3">Order Code</th>
-                      <th className="px-5 py-3">Customer</th>
-                      <th className="px-5 py-3 text-right">Total</th>
-                      <th className="px-5 py-3 text-right">Balance Due</th>
-                      <th className="px-5 py-3 text-right">Actual Cost</th>
-                      <th className="px-5 py-3 text-right">Net Profit</th>
-                      <th className="px-5 py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {summary.recent_orders.map((order) => (
-                      <tr key={order.order_code}>
-                        <td className="px-5 py-3 font-mono text-xs font-semibold text-brass">
-                          {order.order_code}
-                          {order.document_type === "quotation" ? (
-                            <span className="ml-2 rounded-full bg-indigo-500/10 px-2 py-0.5 font-sans text-[10px] font-semibold text-indigo-300 ring-1 ring-inset ring-indigo-500/30">
-                              Quotation
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="px-5 py-3 text-slate-700">{order.customer_name || "Walk-in customer"}</td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right">{formatMMK(order.total)}</td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right text-amber-300">{formatMMK(order.balance_due)}</td>
-                        <td className="whitespace-nowrap px-5 py-3 text-right text-slate-600">{formatMMK(order.actual_cost)}</td>
-                        <td className={`whitespace-nowrap px-5 py-3 text-right font-semibold ${order.net_profit >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
-                          {formatMMK(order.net_profit)}
-                        </td>
-                        <td className="px-5 py-3">
-                          <div className="flex justify-end gap-1">
-                            <button type="button" onClick={() => openOrderEdit(order)} aria-label={`Edit ${order.order_code}`} className="rounded-md p-2 text-slate-600 hover:bg-slate-100">
-                              <Pencil size={14} />
-                            </button>
-                            <button type="button" onClick={() => void deleteOrder(order)} aria-label={`Delete ${order.order_code}`} className="rounded-md p-2 text-rose-300 hover:bg-rose-500/10">
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            {summary.recent_orders.length === 0 ? (
+              <p className="py-8 text-center font-mono text-xs text-ink-faint">No orders in this period.</p>
             ) : (
-              <p className="px-5 py-8 text-center text-sm text-slate-500">No orders in this period.</p>
+              <>
+                {/* Mobile stacked cards */}
+                <div className="space-y-2 md:hidden">
+                  {summary.recent_orders.map((order) => (
+                    <article key={order.id} className="rounded-lg border border-line bg-paper p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-mono text-xs font-bold text-brass-strong">{order.order_code}</p>
+                          <p className="truncate text-xs text-ink">{order.customer_name || "Walk-in"}</p>
+                        </div>
+                        <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-ink">
+                          {formatMMK(order.total)}
+                        </span>
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-2 border-t border-line pt-2 font-mono text-[10px]">
+                        <div>
+                          <span className="text-ink-faint">Cost: </span>
+                          <span className={order.actual_cost === 0 ? "text-amber-300" : "text-ink"}>
+                            {formatMMK(order.actual_cost)}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-ink-faint">Profit: </span>
+                          <span className={order.net_profit >= 0 ? "text-emerald-300" : "text-rose-300"}>
+                            {formatMMK(order.net_profit)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="mt-2 flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openOrderEdit(order)}
+                          className="rounded border border-line-strong bg-surface px-2.5 py-1 font-mono text-[10px] font-semibold text-ink"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingOrder(order)}
+                          className="rounded border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-rose-300"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                {/* Desktop table */}
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-line font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+                      <tr>
+                        <th className="pb-2.5 pr-3">Order Code</th>
+                        <th className="pb-2.5 pr-3">Customer</th>
+                        <th className="pb-2.5 pr-3 text-right">Total</th>
+                        <th className="pb-2.5 pr-3 text-right">Due</th>
+                        <th className="pb-2.5 pr-3 text-right">Actual Cost</th>
+                        <th className="pb-2.5 pr-3 text-right">Net Profit</th>
+                        <th className="pb-2.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {summary.recent_orders.map((order) => (
+                        <tr key={order.id} className="hover:bg-paper/60">
+                          <td className="whitespace-nowrap py-2.5 pr-3 font-mono font-bold text-brass-strong">
+                            {order.order_code}
+                            {order.document_type === "quotation" ? (
+                              <Badge tone="indigo" className="ml-2">Quote</Badge>
+                            ) : null}
+                          </td>
+                          <td className="max-w-44 truncate py-2.5 pr-3 text-ink">
+                            {order.customer_name || "Walk-in"}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pr-3 text-right font-mono tabular-nums text-ink">
+                            {formatMMK(order.total)}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pr-3 text-right font-mono tabular-nums text-amber-300">
+                            {formatMMK(order.balance_due)}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pr-3 text-right font-mono tabular-nums">
+                            <span className={order.actual_cost === 0 ? "text-amber-300" : "text-ink-soft"}>
+                              {formatMMK(order.actual_cost)}
+                            </span>
+                          </td>
+                          <td
+                            className={`whitespace-nowrap py-2.5 pr-3 text-right font-mono font-bold tabular-nums ${
+                              order.net_profit >= 0 ? "text-emerald-300" : "text-rose-300"
+                            }`}
+                          >
+                            {formatMMK(order.net_profit)}
+                          </td>
+                          <td className="py-2.5 text-right">
+                            <div className="inline-flex gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openOrderEdit(order)}
+                                aria-label={`Edit ${order.order_code}`}
+                                className="rounded border border-line-strong bg-paper p-1.5 text-ink-soft hover:text-ink"
+                              >
+                                <Pencil size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeletingOrder(order)}
+                                aria-label={`Delete ${order.order_code}`}
+                                className="rounded border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
         </>
       ) : null}
-      {editingOrder ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-night/70 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${editingOrder.order_code}`}>
-          <section className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-surface p-5 shadow-xl sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-brass">Edit order</p>
-                <h2 className="mt-1 font-mono text-lg font-bold text-slate-950">{editingOrder.order_code}</h2>
-              </div>
-              <button type="button" onClick={() => setEditingOrder(null)} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">Close</button>
-            </div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-semibold text-slate-700">
-                Customer Name
-                <input value={orderEditForm.customerName} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerName: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+
+      <Modal
+        open={Boolean(editingOrder)}
+        onClose={() => setEditingOrder(null)}
+        eyebrow="Edit Order"
+        title={editingOrder?.order_code ?? ""}
+      >
+        {editingOrder ? (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className={labelClass}>Customer Name</span>
+                <input
+                  value={orderEditForm.customerName}
+                  onChange={(e) => setOrderEditForm((f) => ({ ...f, customerName: e.target.value }))}
+                  className={inputClass}
+                />
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Phone
-                <input value={orderEditForm.customerPhone} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerPhone: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              <label className="block">
+                <span className={labelClass}>Phone</span>
+                <input
+                  value={orderEditForm.customerPhone}
+                  onChange={(e) => setOrderEditForm((f) => ({ ...f, customerPhone: e.target.value }))}
+                  className={`${inputClass} font-mono`}
+                />
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Social Handle
-                <input value={orderEditForm.customerHandle} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerHandle: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              <label className="block">
+                <span className={labelClass}>Social Handle</span>
+                <input
+                  value={orderEditForm.customerHandle}
+                  onChange={(e) => setOrderEditForm((f) => ({ ...f, customerHandle: e.target.value }))}
+                  className={inputClass}
+                />
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Order Source
-                <select value={orderEditForm.orderSource} onChange={(event) => setOrderEditForm((form) => ({ ...form, orderSource: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-surface px-3 text-sm">
-                  {["website", "tiktok", "telegram", "viber", "messenger", "walk_in"].map((source) => (
-                    <option key={source} value={source}>{source === "walk_in" ? "Walk-in" : source.charAt(0).toUpperCase() + source.slice(1)}</option>
+              <label className="block">
+                <span className={labelClass}>Source</span>
+                <select
+                  value={orderEditForm.orderSource}
+                  onChange={(e) => setOrderEditForm((f) => ({ ...f, orderSource: e.target.value }))}
+                  className={inputClass}
+                >
+                  {["website", "tiktok", "telegram", "viber", "messenger", "walk_in"].map((src) => (
+                    <option key={src} value={src}>
+                      {src === "walk_in" ? "Walk-in" : src.charAt(0).toUpperCase() + src.slice(1)}
+                    </option>
                   ))}
                 </select>
               </label>
-              <label className="text-xs font-semibold text-slate-700 sm:col-span-2">
-                Address / Delivery Notes
-                <textarea rows={2} value={orderEditForm.customerAddress} onChange={(event) => setOrderEditForm((form) => ({ ...form, customerAddress: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-slate-200 p-3 text-sm" />
+              <label className="block sm:col-span-2">
+                <span className={labelClass}>Address / Notes</span>
+                <textarea
+                  rows={2}
+                  value={orderEditForm.customerAddress}
+                  onChange={(e) => setOrderEditForm((f) => ({ ...f, customerAddress: e.target.value }))}
+                  className="mt-1 w-full rounded-lg border border-line-strong bg-paper p-2.5 text-xs text-ink outline-none focus:border-brass"
+                />
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Discount (MMK)
-                <input type="number" min="0" max={editingOrder.subtotal} step="1" value={orderEditForm.discount} onChange={(event) => setOrderEditForm((form) => ({ ...form, discount: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              <label className="block">
+                <span className={labelClass}>Discount (MMK)</span>
+                <input
+                  type="number"
+                  min="0"
+                  max={editingOrder.subtotal}
+                  value={orderEditForm.discount}
+                  onChange={(e) => setOrderEditForm((f) => ({ ...f, discount: e.target.value }))}
+                  className={`${inputClass} font-mono tabular-nums`}
+                />
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Paid Amount (MMK)
-                <input type="number" min="0" step="1" value={orderEditForm.paidAmount} onChange={(event) => setOrderEditForm((form) => ({ ...form, paidAmount: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              <label className="block">
+                <span className={labelClass}>Paid (MMK)</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={orderEditForm.paidAmount}
+                  onChange={(e) => setOrderEditForm((f) => ({ ...f, paidAmount: e.target.value }))}
+                  className={`${inputClass} font-mono tabular-nums`}
+                />
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Actual Cost (MMK)
-                <input type="number" min="0" step="1" value={orderEditForm.actualCost} onChange={(event) => setOrderEditForm((form) => ({ ...form, actualCost: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+              <label className="block sm:col-span-2">
+                <span className={labelClass}>Actual Cost (MMK)</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={orderEditForm.actualCost}
+                  onChange={(e) => setOrderEditForm((f) => ({ ...f, actualCost: e.target.value }))}
+                  className={`${inputClass} font-mono tabular-nums`}
+                />
               </label>
             </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={() => setEditingOrder(null)} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700">Cancel</button>
-              <button type="button" disabled={orderEditBusy} onClick={() => void saveOrderEdit()} className="h-10 rounded-lg bg-brass px-4 text-sm font-semibold text-night hover:bg-brass-bright disabled:opacity-50">
-                {orderEditBusy ? "Saving…" : "Save changes"}
-              </button>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditingOrder(null)}>
+                Cancel
+              </Button>
+              <Button type="button" variant="accent" disabled={orderEditBusy} onClick={() => void saveOrderEdit()}>
+                {orderEditBusy ? "Saving…" : "Save Changes"}
+              </Button>
             </div>
-          </section>
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deletingOrder)}
+        title={`Delete ${deletingOrder?.order_code ?? "order"}?`}
+        description="Any deducted ready-made stock will be restored, and linked print runs will be unlinked."
+        confirmLabel="Delete Order"
+        destructive
+        busy={deleteBusy}
+        onConfirm={() => void confirmDeleteOrder()}
+        onCancel={() => setDeletingOrder(null)}
+      />
     </section>
   );
 }
